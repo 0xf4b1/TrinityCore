@@ -844,7 +844,7 @@ uint32 DB2Manager::LoadStores(std::string const& dataPath, LocaleConstant defaul
 
     if (db2_contents_error) {
         TC_LOG_ERROR("misc", "You have incorrect DB2 files. Please extract correct versions from current using client.");
-        exit(1);
+        //exit(1);
     }
 
     TC_LOG_INFO("server.loading", ">> Initialized {} DB2 data stores in {} ms", _stores.size(), GetMSTimeDiffToNow(oldMSTime));

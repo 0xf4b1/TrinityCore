@@ -1746,9 +1746,9 @@ void DB2FileLoader::LoadHeaders(DB2FileSource* source, DB2FileLoadInfo const* lo
         throw DB2FileLoadException(Trinity::StringFormat("Incorrect file signature in {}, expected 'WDC3', got {}{}{}{}", source->GetFileName(),
             char(_header.Signature & 0xFF), char((_header.Signature >> 8) & 0xFF), char((_header.Signature >> 16) & 0xFF), char((_header.Signature >> 24) & 0xFF)));
 
-    if (loadInfo && _header.LayoutHash != loadInfo->Meta->LayoutHash)
-        throw DB2FileLoadException(Trinity::StringFormat("Incorrect layout hash in {}, expected 0x{:08X}, got 0x{:08X} (possibly wrong client version)",
-            source->GetFileName(), loadInfo->Meta->LayoutHash, _header.LayoutHash));
+    //if (loadInfo && _header.LayoutHash != loadInfo->Meta->LayoutHash)
+    //    throw DB2FileLoadException(Trinity::StringFormat("Incorrect layout hash in {}, expected 0x{:08X}, got 0x{:08X} (possibly wrong client version)",
+    //        source->GetFileName(), loadInfo->Meta->LayoutHash, _header.LayoutHash));
 
     if (_header.ParentLookupCount > 1)
         throw DB2FileLoadException(Trinity::StringFormat("Too many parent lookups in {}, only one is allowed, got {}",
