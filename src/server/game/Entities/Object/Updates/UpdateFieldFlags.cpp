@@ -3041,13 +3041,10 @@ uint32 UnitUpdateFieldFlags[ACTIVE_PLAYER_END] =
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BUYBACK_TIMESTAMP+9
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BUYBACK_TIMESTAMP+10
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BUYBACK_TIMESTAMP+11
-    UF_FLAG_PUBLIC,                                          // ACTIVE_PLAYER_FIELD_BYTES_2
-    UF_FLAG_PUBLIC,                                          // ACTIVE_PLAYER_FIELD_BYTES_3
-    UF_FLAG_PUBLIC,                                          // ACTIVE_PLAYER_FIELD_BYTES_4
-    UF_FLAG_PUBLIC,                                          // ACTIVE_PLAYER_FIELD_BYTES_5
+    UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BYTES_2
+    UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BYTES_3
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_THIS_WEEK_CONTRIBUTION
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_LIFETIME_HONORABLE_KILLS
-    UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_LIFETIME_DISHONORABLE_KILLS
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_YESTERDAY_CONTRIBUTION
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_LAST_WEEK_CONTRIBUTION
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_LAST_WEEK_RANK
@@ -3185,6 +3182,7 @@ uint32 UnitUpdateFieldFlags[ACTIVE_PLAYER_END] =
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BANK_BAG_SLOT_FLAGS+3
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BANK_BAG_SLOT_FLAGS+4
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BANK_BAG_SLOT_FLAGS+5
+    UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_BANK_BAG_SLOT_FLAGS+6
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_QUEST_COMPLETED
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_QUEST_COMPLETED+1
     UF_FLAG_PUBLIC,                                         // ACTIVE_PLAYER_FIELD_QUEST_COMPLETED+2
