@@ -32,7 +32,7 @@ def handle_loot_table(table):
     )
     
     vm_rows = db.vm_world.select_chunked(
-        db.SelectQuery(table).where('patch_max', "=", 10).order_by('entry ASC'),
+        db.SelectQuery(table).order_by('entry ASC'),
         250
     )
     

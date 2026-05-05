@@ -18,7 +18,7 @@ def import_gossip_menus():
     )
 
 def _handle_gossip_menu_row(row):
-    db.tri_world.execute_raw("INSERT INTO gossip_menu (MenuID, TextID, VerifiedBuild) VALUES (%s, %s, 40618)", (row[0], row[1],))
+    db.tri_world.execute_raw("REPLACE INTO gossip_menu (MenuID, TextID, VerifiedBuild) VALUES (%s, %s, 40618)", (row[0], row[1],))
     return 0
 
 def import_gossip_menu_options():
@@ -30,7 +30,8 @@ def import_gossip_menu_options():
     )
     
     for row in vm_options:
-        if row['option_text'].startswith("GOSSIP_OPTION_"):
+        option_text = row['option_text']
+        if option_text and option_text.startswith("GOSSIP_OPTION_"):
             continue
         
         upsert = db.UpsertQuery("gossip_menu_option").values({

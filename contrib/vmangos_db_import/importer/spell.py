@@ -10,7 +10,7 @@ def Import():
     handle_spell_ranks()
 
 def handle_spell_target_positions():
-    vm_rows = db.vm_world.get_rows_raw("SELECT id, target_map, target_position_x, target_position_y, target_position_z, target_orientation FROM spell_target_position WHERE build_max = 5875")
+    vm_rows = db.vm_world.get_rows_raw("SELECT id, target_map, target_position_x, target_position_y, target_position_z, target_orientation FROM spell_target_position")
     
     for vm_row in vm_rows:
         existing = db.tri_world.get_row_raw("SELECT ID FROM spell_target_position WHERE ID = %s", (vm_row[0],))
@@ -51,7 +51,7 @@ def handle_spell_target_positions():
 def handle_spell_groups():
     
     vm_rows = db.vm_world.select_chunked(
-        db.SelectQuery("spell_group").where("build_max", "=", 5875).order_by("group_id ASC"), 
+        db.SelectQuery("spell_group_spell").order_by("Id ASC"), 
         500
     )
     
@@ -59,45 +59,24 @@ def handle_spell_groups():
         existing = db.tri_world.select_one(
             db.SelectQuery("spell_group").where(
                 db.GroupCondition("AND").condition(
-                    'id', "=", vm_row['group_id']
+                    'id', "=", vm_row['Id']
                 ).condition(
-                    'spell_id', '=', vm_row['spell_id']
+                    'spell_id', '=', vm_row['SpellId']
                 )
             )
         )
         
         if existing == None:
             upsert = db.UpsertQuery('spell_group').values({
-                'id': vm_row['group_id'],
-                'spell_id': vm_row['spell_id']
+                'id': vm_row['Id'],
+                'spell_id': vm_row['SpellId']
             })
 
             db.tri_world.upsert(upsert)
-            
-    vm_stack_rows = db.vm_world.select_chunked(
-        db.SelectQuery("spell_group_stack_rules").order_by("group_id ASC"), 
-        500
-    )
-    
-    for vm_stack in vm_stack_rows:
-        existing = db.tri_world.select_one(
-            db.SelectQuery("spell_group_stack_rules").where('group_id', '=', vm_stack['group_id'])
-        )
-        
-        upsert = db.UpsertQuery('spell_group_stack_rules').values({
-            'stack_rule': vm_stack['stack_rule']
-        })
-        
-        if existing == None:
-            upsert.values({'group_id': vm_stack['group_id']})
-        else:
-             upsert.where("group_id", "=", vm_stack['group_id'])
-             
-        db.tri_world.upsert(upsert)
              
 def handle_spell_threat():
     vm_rows = db.vm_world.select_chunked(
-        db.SelectQuery("spell_threat").where("build_max", "=", 5875).order_by("entry ASC"), 
+        db.SelectQuery("spell_threat").order_by("entry ASC"), 
         500
     )
     
@@ -126,14 +105,14 @@ def handle_spell_threat():
 def handle_spell_ranks():
     
     vm_first_spells = db.vm_world.select_chunked(
-        db.SelectQuery("spell_chain").select("first_spell").where("build_max", "=", 5875).group_by("first_spell").order_by("first_spell ASC"),
+        db.SelectQuery("spell_chain").select("first_spell").group_by("first_spell").order_by("first_spell ASC"),
         500
     )
         
     for vm_first_spell in vm_first_spells:
         vm_spells = db.vm_world.select_all(
             db.SelectQuery("spell_chain").where(
-                db.GroupCondition("AND").condition("build_max", "=", 5875).condition("first_spell", "=", vm_first_spell["first_spell"])
+                db.GroupCondition("AND").condition("first_spell", "=", vm_first_spell["first_spell"])
             ).order_by("spell_id ASC")
         )
         

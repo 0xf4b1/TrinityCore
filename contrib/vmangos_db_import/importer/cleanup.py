@@ -55,7 +55,7 @@ def cleanWorldStates():
     
 def cleanDisables():    
     db.vm_world.chunk_raw(
-        "SELECT entry FROM spell_template LIMIT %s OFFSET %s",
+        "SELECT Id FROM spell_template LIMIT %s OFFSET %s",
         500,
         _handle_disable_spell
     )

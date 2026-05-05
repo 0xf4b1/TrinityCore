@@ -49,17 +49,19 @@ class DbInstance:
             offset += size
             has_more = len(rows) > 0
             
+    def chunk(self, builder, size, handler):
+        for row in self.select_chunked(builder, size):
+            handler(row)
+            
     
     def upsert(self, builder):
         built = builder.build_sql()
         self._cursor.execute(built['sql'], built['args'])
-        self._connection.commit()
         return self._cursor.lastrowid
     
     def delete(self, builder):
         built = builder.build_sql()
         self._cursor.execute(built['sql'], built['args'])
-        self._connection.commit()
     
     # old style methods
         
@@ -73,7 +75,6 @@ class DbInstance:
     
     def execute_raw(self, query, args = None):
         self._cursor.execute(query, args)
-        self._connection.commit()
         
     def execute_many_raw(self, queries, args = None):
         for query in queries:
@@ -81,7 +82,6 @@ class DbInstance:
         
     def insert_raw(self, query, args = None):
         self._cursor.execute(query, args)
-        self._connection.commit()
         return self._cursor.lastrowid
     
     def chunk_raw(self, query, size, callback):
@@ -105,12 +105,18 @@ tri_hotfix = DbInstance()
 vm_world = DbInstance()
 
 def OpenAll():
-    tri_world.open('trinity_world')
-    tri_hotfix.open('trinity_hotfixes')
-    vm_world.open('vmangos_mangos')
+    tri_world.open('tbc_classic_world')
+    tri_hotfix.open('tbc_classic_hotfixes')
+    vm_world.open('tbcmangos')
+
+def CommitAll():
+    if tri_world._connection: tri_world._connection.commit()
+    if tri_hotfix._connection: tri_hotfix._connection.commit()
+    if vm_world._connection: vm_world._connection.commit()
 
     
 def CloseAll():
+    CommitAll()
     tri_world.close()
     tri_hotfix.close()
     vm_world.close()
@@ -125,9 +131,14 @@ class SelectQuery:
         self._offset = None
         self._orders = []
         self._groups = []
+        self._joins = []
     
     def select(self, select_str):
         self._select = select_str
+        return self
+    
+    def join(self, join_str):
+        self._joins.append(join_str)
         return self
     
     def where(self, *args):
@@ -158,6 +169,9 @@ class SelectQuery:
         args = []
         sql = "SELECT " + self._select + " FROM " + self._table
         
+        for join in self._joins:
+            sql += " " + join
+            
         if self._condition != None:
             inner = self._condition.build_sql()
             sql += " WHERE " + inner['sql']
@@ -230,7 +244,7 @@ class UpsertQuery:
         if self._condition != None:
             sql = "UPDATE " + self._table + " SET "            
             sql += ', '.join(
-                map(lambda key: key + " = %s", self._values.keys())
+                map(lambda key: "`" + key + "` = %s", self._values.keys())
             )
             
             args += self._values.values()
@@ -238,8 +252,8 @@ class UpsertQuery:
             sql += " WHERE " + inner['sql']
             args += inner['args']
         else:
-            sql = "INSERT INTO " + self._table + " ("
-            sql += ', '.join(self._values.keys())
+            sql = "REPLACE INTO " + self._table + " ("
+            sql += ', '.join(map(lambda key: "`" + key + "`", self._values.keys()))
             sql += ") VALUES ("
             sql += ', '.join(['%s'] * len(self._values))
             sql += ")"
@@ -305,17 +319,17 @@ class Condition:
             if (self._op == "IN" or self._op == "NOT IN") :
                 placeholder = ', '.join(['%s'] * len(self._value))
                 return {
-                    'sql': "(" + self._field + " " + self._op + " (" + placeholder +"))",
+                    'sql': "(`" + self._field + "` " + self._op + " (" + placeholder +"))",
                     'args': self._value
                 } 
             elif self._op == 'BETWEEN':
                 return {
-                    'sql': "(" + self._field + " BETWEEN %s AND %s)",
+                    'sql': "(`" + self._field + "` BETWEEN %s AND %s)",
                     'args': self._value
                 }
         
         return {
-            'sql': "(" + self._field + " " + self._op + " %s)",
+            'sql': "(`" + self._field + "` " + self._op + " %s)",
             'args': [self._value]
         }
         

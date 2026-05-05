@@ -42,6 +42,9 @@ def handle_teleports():
         "added": 0
     }
     
+    # Ensure ID is auto-increment so we can get the inserted ID back
+    db.tri_world.execute_raw("ALTER TABLE world_safe_locs MODIFY ID INT UNSIGNED AUTO_INCREMENT")
+    
     #TODO update labels/names/comments
     
     #remove or update teleports from vmangos
@@ -51,7 +54,7 @@ def handle_teleports():
     ))
     for row in rows:
         vm_row = db.vm_world.get_row_raw(
-            "SELECT * FROM areatrigger_teleport WHERE ID = %s ORDER BY patch DESC LIMIT 1", 
+            "SELECT * FROM areatrigger_teleport WHERE ID = %s LIMIT 1", 
             (row[0],)
         )
         if vm_row != None:
@@ -103,12 +106,12 @@ def handle_teleports():
             world_safe_loc_id = db.tri_world.insert_raw(
                 insert_tri_safe_loc, 
                 (
-                    row[6],
-                    row[7],
-                    row[8],
-                    row[9],
-                    row[10],
-                    row[2],
+                    row[9], # target_map
+                    row[10], # target_position_x
+                    row[11], # target_position_y
+                    row[12], # target_position_z
+                    row[13], # target_orientation
+                    row[1], # name
                 )
                 )
             

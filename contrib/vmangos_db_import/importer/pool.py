@@ -20,7 +20,7 @@ def remove_old():
     
 def handle_pool_templates():
     
-    vm_rows = db.vm_world.get_rows_raw("SELECT entry, max_limit, description FROM pool_template WHERE patch_max = 10")
+    vm_rows = db.vm_world.get_rows_raw("SELECT entry, max_limit, description FROM pool_template")
     
     for vm_row in vm_rows:
        existing = db.tri_world.get_row_raw("SELECT entry FROM pool_template WHERE entry = %s", (vm_row[0],))
@@ -48,7 +48,7 @@ def handle_pool_members():
     
     #Creature Pools
     vm_creature_pools = db.vm_world.select_chunked(
-        db.SelectQuery("pool_creature").where('patch_max', '=', 10).order_by("guid ASC, pool_entry ASC"),
+        db.SelectQuery("pool_creature").order_by("guid ASC, pool_entry ASC"),
         250
     )
     
@@ -63,7 +63,7 @@ def handle_pool_members():
     
     #GO Pools
     vm_go_pools = db.vm_world.select_chunked(
-        db.SelectQuery("pool_gameobject").where('patch_max', '=', 10).order_by("guid ASC, pool_entry ASC"),
+        db.SelectQuery("pool_gameobject").order_by("guid ASC, pool_entry ASC"),
         250
     )
     
@@ -75,7 +75,7 @@ def handle_pool_members():
                 
     #Creature Template pools
     vm_creature_pools = db.vm_world.select_chunked(
-        db.SelectQuery("pool_creature_template").where('patch_max', '=', 10).order_by("id ASC, pool_entry ASC"),
+        db.SelectQuery("pool_creature_template").order_by("id ASC, pool_entry ASC"),
         250
     )
     
@@ -93,7 +93,7 @@ def handle_pool_members():
     
     #GO Template pools
     vm_go_pools = db.vm_world.select_chunked(
-        db.SelectQuery("pool_gameobject_template").where('patch_max', '=', 10).order_by("id ASC, pool_entry ASC"),
+        db.SelectQuery("pool_gameobject_template").order_by("id ASC, pool_entry ASC"),
         250
     )
     
@@ -159,11 +159,11 @@ def tri_closest(table, vm_guid):
                 ).condition(
                     "map", "=", vm_row['map']
                 ).condition(
-                    'position_x', 'BETWEEN', [vm_row['position_x'] - 0.001, vm_row['position_x'] + 0.001]
+                    'position_x', 'BETWEEN', [float(vm_row['position_x']) - 0.001, float(vm_row['position_x']) + 0.001]
                 ).condition(
-                    'position_y', 'BETWEEN', [vm_row['position_y'] - 0.001, vm_row['position_y'] + 0.001]
+                    'position_y', 'BETWEEN', [float(vm_row['position_y']) - 0.001, float(vm_row['position_y']) + 0.001]
                 ).condition(
-                    'position_z', 'BETWEEN', [vm_row['position_z'] - 0.001, vm_row['position_z'] + 0.001]
+                    'position_z', 'BETWEEN', [float(vm_row['position_z']) - 0.001, float(vm_row['position_z']) + 0.001]
                 )
             )
         )

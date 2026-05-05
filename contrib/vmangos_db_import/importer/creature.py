@@ -12,11 +12,12 @@ cleaned_entry_guids = []
 def Import():
     global next_entry_guid
     next_creature_row = db.tri_world.get_row_raw("SELECT MAX(guid) FROM creature")
-    next_entry_guid = next_creature_row[0] + 1
+    next_entry_guid = (next_creature_row[0] or 100000) + 1
     
     clean_templates_check_vmangos()
     clean_entries_check_vmangos()
     import_templates_vmangos()
+    db.CommitAll()
     import_entries_vmangos()
     update_instance_info()
 
@@ -31,9 +32,8 @@ def clean_templates_check_vmangos():
 
 def _handle_clean_template_row(row):
     
-    dest_creature_query = ("SELECT entry, name FROM creature_template "
-                    "WHERE entry = %s "
-                    "ORDER BY patch DESC LIMIT 1")
+    dest_creature_query = ("SELECT Entry, Name FROM creature_template "
+                    "WHERE Entry = %s LIMIT 1")
     
     delete_src_creature_entity_queries = [
         ("DELETE FROM creature_addon WHERE guid = %s"),
@@ -96,14 +96,6 @@ def _handle_clean_entry_row(row):
             db.GroupCondition("AND").condition(
                 db.GroupCondition('OR').condition(
                     'id', '=', row[1]
-                ).condition(
-                    'id2', '=', row[1]
-                ).condition(
-                    'id3', '=', row[1]
-                ).condition(
-                    'id4', '=', row[1]
-                ).condition(
-                    'id5', '=', row[1]
                 )
             ).condition(
                 'map', '=', row[2]
@@ -133,15 +125,19 @@ def _handle_clean_entry_row(row):
      
 def import_templates_vmangos():
     vm_rows = db.vm_world.select_chunked(
-        db.SelectQuery("creature_template").order_by("patch ASC"),
+        db.SelectQuery("creature_template"),
         500
     )
     
+    count = 0
     for vm_row in vm_rows:
         existing_row = db.tri_world.select_one(
-            db.SelectQuery("creature_template").select("entry, name").where("entry", "=", vm_row['entry'])
+            db.SelectQuery("creature_template").select("entry, name").where("entry", "=", vm_row['Entry'])
         )
         _upsert_creature_template(vm_row, existing_row)
+        count += 1
+        if count % 100 == 0:
+            print(f"DEBUG: Processed {count} templates...")
                     
 
 def import_entries_vmangos():
@@ -154,94 +150,29 @@ def import_entries_vmangos():
     # strict (attempt exact matches first time.)
     vm_entries = db.vm_world.select_chunked(
         db.SelectQuery("creature").select(
-            'guid, id, id2, id3, id4, id5, map, position_x, position_y, position_z'
-            ).where(
-            'patch_max', '=', 10
+            'guid, id, map, position_x, position_y, position_z'
             ),
         250
     )
         
+    count = 0
     for vm_entry in vm_entries:
-        inline_pooled_ids = [vm_entry['id']]
-        for num in range(2, 5 + 1):
-            key = 'id{}'.format(num)
-            if vm_entry[key] > 0:
-                inline_pooled_ids.append(vm_entry[key])
-        
-        for pooled_id in inline_pooled_ids:
-            _handle_import_entry_row(vm_entry, pooled_id, -1)
+        _handle_import_entry_row(vm_entry, vm_entry['id'], -1)
+        count += 1
+        if count % 1000 == 0:
+            db.CommitAll()
+            print(f"DEBUG: Committed {count} creature entries...")
     
-    # complete
-    vm_entries = db.vm_world.select_chunked(
-        db.SelectQuery("creature").select(
-            'guid, id, id2, id3, id4, id5, map, position_x, position_y, position_z'
-            ).where(
-            'patch_max', '=', 10
-            ),
-        250
-    )
+    # complete (Skipping second pass as we are importing into an empty table)
+    # vm_entries = db.vm_world.select_chunked(
+    #     db.SelectQuery("creature").select(
+    #         'guid, id, map, position_x, position_y, position_z'
+    #         ),
+    #     250
+    # )
     
-    for vm_entry in vm_entries:
-        inline_pooled_ids = [vm_entry['id']]
-        for num in range(2, 5 + 1):
-            key = 'id{}'.format(num)
-            if vm_entry[key] > 0:
-                inline_pooled_ids.append(vm_entry[key])
-        
-        
-        tc_pooled_guids = []
-        pooled_index = 0
-        for pooled_id in inline_pooled_ids:
-            existing = None
-            for imported in imported_entry_guids:
-                if imported_entry_guids[imported][0] == vm_entry['guid'] and imported_entry_guids[imported][1] == pooled_id:
-                    existing = imported
-                    break
-            
-            if existing:
-                tc_pooled_guids.append(existing)
-            else:            
-                tc_pooled_guids.append(
-                    _handle_import_entry_row(vm_entry, pooled_id, 15 if pooled_index == 0 else 0.01)
-                )
-                
-            pooled_index = pooled_index + 1
-        
-        if len(tc_pooled_guids) > 1:
-            pool_name = 'Vmangos Inline Creature ({})'.format(vm_entry['guid'])
-            pool_id = pool_entry_offset + vm_entry['guid']
-            
-            existing_pool_template = db.tri_world.select_one(
-                    db.SelectQuery('pool_template').where('entry', '=', pool_id)
-                )
-            
-            if existing_pool_template == None:
-                db.tri_world.upsert(
-                    db.UpsertQuery('pool_template').values({
-                        'entry':pool_id,
-                        'max_limit': 1,
-                        'description': pool_name
-                    })
-                )
-            
-            for tc_spawn in tc_pooled_guids:
-                #TODO there does appear to be an issue where, where the same GUID can occur in multiple pools
-                existing_pool_spawn = db.tri_world.select_one(
-                    db.SelectQuery('pool_members').where(
-                        db.GroupCondition('AND').condition('type', '=', 0).condition('spawnId', '=', tc_spawn)#.condition('poolSpawnId', '=', pool_id)
-                    )
-                )
-                
-                if(existing_pool_spawn == None):                    
-                    db.tri_world.upsert(
-                        db.UpsertQuery('pool_members').values({
-                            'type': 0,
-                            'spawnId': tc_spawn,
-                            'poolSpawnId': pool_id,
-                            'chance': 0,
-                            'description': 'Vmangos Inline'
-                        })
-                    )
+    # for vm_entry in vm_entries:
+    #     _handle_import_entry_row(vm_entry, vm_entry['id'], 100)
                 
     
     import_creature_models()
@@ -251,11 +182,11 @@ def _handle_import_entry_row(row, id, diff):
         
     exact_match = db.tri_world.get_row_raw("SELECT guid, id FROM creature WHERE guid = %s AND id = %s", (row['guid'], id,))
     if exact_match != None:
-        return _upsert_creature_entry(row['guid'], id, exact_match[0])
+        return _upsert_creature_entry(row['guid'], id)
     
     guid_missing = db.tri_world.get_row_raw("SELECT guid, id FROM creature WHERE guid = %s", (row['guid'],))
     if guid_missing == None:
-        return _upsert_creature_entry(row['guid'], id, 0 - row['guid'])
+        return _upsert_creature_entry(row['guid'], id)
     
     if diff == -1:
         return None
@@ -280,15 +211,15 @@ def _handle_import_entry_row(row, id, diff):
         
     if(len(matches) > 0):
         nearest_match = matches[0]
-        nearest_abs = abs(nearest_match['position_x'] - row['position_x']) + abs(nearest_match['position_y'] - row['position_y'])
+        nearest_abs = abs(float(nearest_match['position_x']) - float(row['position_x'])) + abs(float(nearest_match['position_y']) - float(row['position_y']))
 
         for near_match in matches:
-            next_abs = abs(near_match['position_x'] - row['position_x']) + abs(near_match['position_y'] - row['position_y'])
+            next_abs = abs(float(near_match['position_x']) - float(row['position_x'])) + abs(float(near_match['position_y']) - float(row['position_y']))
             if(next_abs < nearest_abs):
                 nearest_match = near_match
                 nearest_abs = next_abs
     
-        return _upsert_creature_entry(row['guid'], id, nearest_match['guid'])  
+        return _upsert_creature_entry(row['guid'], id)  
     
     return _upsert_creature_entry(row['guid'], id)
 
@@ -332,25 +263,25 @@ def _upsert_creature_template(vm_row, tri_row = None) :
     
     type_flags = 0  #TODO check all flags.
 
-    if vm_row['static_flags1'] & 0x00000010:
+    if vm_row['StaticFlags1'] & 0x00000010:
         type_flags = type_flags | 0x00000001       #CREATURE_TYPE_FLAG_TAMEABLE
     
-    if vm_row['static_flags1'] & 0x00200000:
+    if vm_row['StaticFlags1'] & 0x00200000:
         type_flags = type_flags | 0x00000002       #CREATURE_TYPE_FLAG_VISIBLE_TO_GHOSTS
         
-    if vm_row['static_flags1'] & 0x00010000:
+    if vm_row['StaticFlags1'] & 0x00010000:
         type_flags = type_flags | 0x00000004       #CREATURE_STATIC_FLAG_RAID_BOSS_MOB
         
-    if vm_row['static_flags1'] & 0x00800000: 
+    if vm_row['StaticFlags1'] & 0x00800000: 
         type_flags = type_flags | 0x00000008       #CREATURE_TYPE_FLAG_DO_NOT_PLAY_WOUND_ANIM
         
-    if vm_row['static_flags1'] & 0x01000000: 
+    if vm_row['StaticFlags1'] & 0x01000000: 
         type_flags = type_flags | 0x00000010       #CREATURE_TYPE_FLAG_NO_FACTION_TOOLTIP
         
-    if vm_row['static_flags1'] & 0x40000000: 
+    if vm_row['StaticFlags1'] & 0x40000000: 
         type_flags = type_flags | 0x00000020       #CREATURE_TYPE_FLAG_MORE_AUDIBLE
     
-    if vm_row['gossip_menu_id'] > 0:
+    if vm_row['GossipMenuId'] > 0:
         type_flags = type_flags | 0x08000000       #force gossip
         
     
@@ -360,65 +291,65 @@ def _upsert_creature_template(vm_row, tri_row = None) :
         'difficulty_entry_3': 0,
         'KillCredit1': 0,
         'KillCredit2': 0,
-        'name': vm_row['name'],
+        'name': vm_row['Name'],
         'femaleName': None,
-        'subname': vm_row['subname'],
+        'subname': vm_row.get('SubName'),
         'TitleAlt': None,
         'IconName': None,
-        'gossip_menu_id': vm_row['gossip_menu_id'],
-        'minlevel': vm_row['level_min'],
-        'maxlevel': vm_row['level_max'],
+        'gossip_menu_id': vm_row['GossipMenuId'],
+        'minlevel': vm_row['MinLevel'],
+        'maxlevel': vm_row['MaxLevel'],
         'HealthScalingExpansion': 0,
         'RequiredExpansion': 0,
         'VignetteID': 0,
-        'faction': vm_row['faction'],
-        'npcflag': constants.ConvertNPCFlags(vm_row['npc_flags']),
-        'speed_walk': vm_row['speed_walk'],
-        'speed_run': vm_row['speed_run'],
-        'rank': vm_row['rank'],
-        'dmgschool': vm_row['damage_school'],
-        'BaseAttackTime': vm_row['base_attack_time'],
-        'RangeAttackTime': vm_row['ranged_attack_time'],
-        'BaseVariance': 1.0, #vm_row['damage_variance'],    // TC and VM variance works slightly differently, existing TC looks to always be 1.0f, use that for now.
-        'RangeVariance': 1.0, #vm_row['damage_variance'],
-        'unit_class': vm_row['unit_class'],
+        'faction': vm_row['Faction'],
+        'npcflag': constants.ConvertNPCFlags(vm_row['NpcFlags']),
+        'speed_walk': vm_row['SpeedWalk'],
+        'speed_run': vm_row['SpeedRun'],
+        'rank': vm_row['Rank'],
+        'dmgschool': vm_row['DamageSchool'],
+        'BaseAttackTime': vm_row['MeleeBaseAttackTime'],
+        'RangeAttackTime': vm_row['RangedBaseAttackTime'],
+        'BaseVariance': 1.0, #vm_row['DamageVariance'],    // TC and VM variance works slightly differently, existing TC looks to always be 1.0f, use that for now.
+        'RangeVariance': 1.0, #vm_row['DamageVariance'],
+        'unit_class': vm_row['UnitClass'],
         #'unit_flags'
         #'unit_flags2'
         #'unit_flags3'
         #'dynamicflags'
-        'family': vm_row['pet_family'],
-        'trainer_class': vm_row['trainer_class'],
-        'type':  vm_row['type'],
+        'family': vm_row['Family'],
+        'trainer_class': vm_row['TrainerClass'],
+        'type':  vm_row['CreatureType'],
         'type_flags': type_flags,
         #'type_flags2'
-        'lootid': vm_row['loot_id'],
-        'pickpocketloot': vm_row['pickpocket_loot_id'],
-        'skinloot': vm_row['skinning_loot_id'],
-        'mingold': vm_row['gold_min'],
-        'maxgold': vm_row['gold_max'],
-        'MovementType': vm_row['movement_type'],
-        'HealthModifier': vm_row['health_multiplier'],
+        'lootid': vm_row['LootId'],
+        'pickpocketloot': vm_row['PickpocketLootId'],
+        'skinloot': vm_row['SkinningLootId'],
+        'mingold': vm_row['MinLootGold'],
+        'maxgold': vm_row['MaxLootGold'],
+        'MovementType': vm_row['MovementType'],
+        'HealthModifier': vm_row['HealthMultiplier'],
         #'HealthModiferExtra'
-        'ManaModifier': vm_row['mana_multiplier'],
+        'ManaModifier': vm_row['PowerMultiplier'],
         #'ManaModifierExtra'
-        'ArmorModifier': vm_row['armor_multiplier'],
-        'DamageModifier': vm_row['damage_multiplier'],
-        'ExperienceModifier': vm_row['xp_multiplier'],
-        'RacialLeader': vm_row['racial_leader'],
+        'ArmorModifier': vm_row['ArmorMultiplier'],
+        'DamageModifier': vm_row['DamageMultiplier'],
+        'ExperienceModifier': vm_row['ExperienceMultiplier'],
+        'RacialLeader': vm_row['RacialLeader'],
         #'movementId'
         #'CreatureDifficultyID'
-        'RegenHealth': (vm_row['static_flags1'] & 0x00000400) != 1, #CREATURE_STATIC_FLAG_NO_AUTOMATIC_REGEN
-        'Civilian': vm_row['civilian'],
+        'RegenHealth': (vm_row['StaticFlags1'] & 0x00000400) != 1, #CREATURE_STATIC_FLAG_NO_AUTOMATIC_REGEN
+        'Civilian': vm_row.get('Civilian', 0),
         #'PetSpellDataId'
-        #'mechanic_immune_mask': vm_row['mechanic_immune_mask'],
-        #'spell_school_immune_mask': vm_row['spell_school_immune_mask'],
-        #'flags_extra': vm_row['flags_extra'],
+        #'mechanic_immune_mask': vm_row['MechanicImmuneMask'],
+        #'spell_school_immune_mask': vm_row['SchoolImmuneMask'],
+        #'flags_extra': vm_row['ExtraFlags'],
         'VerifiedBuild': constants.TargetBuild
     })
     
     if tri_row == None:
         creature_template_upsert.values({
-            'entry': vm_row['entry'],
+            'entry': vm_row['Entry'],
             'scale': 1,
             'VehicleId': 0,
             'HoverHeight': 1,
@@ -430,7 +361,7 @@ def _upsert_creature_template(vm_row, tri_row = None) :
     
     
     existing_tc_addon = db.tri_world.select_one(
-        db.SelectQuery("creature_template_addon").where('entry', "=", tri_row['entry'])
+        db.SelectQuery("creature_template_addon").where('entry', "=", vm_row['Entry'])
     )
     
     if existing_tc_addon != None:
@@ -439,86 +370,97 @@ def _upsert_creature_template(vm_row, tri_row = None) :
         addon_bytes_2 = addon_bytes_2 | existing_tc_addon['bytes2']
         creature_template_addon_upsert = db.UpsertQuery("creature_template_addon").values({
             'bytes2': addon_bytes_2
-        }).where('entry', "=", tri_row['entry'])
+        }).where('entry', "=", vm_row['Entry'])
 
         db.tri_world.upsert(creature_template_addon_upsert)
     
-    db.tri_world.execute_raw("DELETE FROM creature_template_model WHERE CreatureID = %s", (vm_row['entry'],))
+    db.tri_world.execute_raw("DELETE FROM creature_template_model WHERE CreatureID = %s", (vm_row['Entry'],))
     
     display_index = 0
     for i in range(1, 4 + 1):
-        if vm_row['display_id'+str(i)] > 0:
+        field_name = 'DisplayId'+str(i)
+        if(vm_row[field_name] > 0):
             db.tri_world.upsert(
                 db.UpsertQuery("creature_template_model").values({
-                    'CreatureID': vm_row['entry'],
+                    'CreatureID': vm_row['Entry'],
                     'Idx': display_index,
-                    'CreatureDisplayID': vm_row['display_id'+str(i)],
-                    'DisplayScale': vm_row['display_scale'+str(i)],
-                    'Probability': vm_row['display_probability'+str(i)],
+                    'CreatureDisplayID': vm_row['DisplayId'+str(i)],
+                    'DisplayScale': vm_row.get('Scale', 1),
+                    'Probability': vm_row['DisplayIdProbability'+str(i)],
                     'VerifiedBuild': constants.TargetBuild
                 })
             )
             display_index += 1
             
     
-    db.tri_world.execute_raw("DELETE FROM creature_template_resistance WHERE CreatureID = %s", (vm_row['entry'],))
+    db.tri_world.execute_raw("DELETE FROM creature_template_resistance WHERE CreatureID = %s", (vm_row['Entry'],))
     
     resist_fields = {
-        'holy_res': 1,
-        'fire_res': 2,
-        'nature_res': 3,
-        'frost_res': 4,
-        'shadow_res': 5,
-        'arcane_res': 6
+        'ResistanceHoly': 1,
+        'ResistanceFire': 2,
+        'ResistanceNature': 3,
+        'ResistanceFrost': 4,
+        'ResistanceShadow': 5,
+        'ResistanceArcane': 6
     }
     
     for res_name, res_id in resist_fields.items():
         if(vm_row[res_name] > 0):
             db.tri_world.upsert(
                 db.UpsertQuery("creature_template_resistance").values({
-                    'CreatureID': vm_row['entry'],
+                    'CreatureID': vm_row['Entry'],
                     'School': res_id,
                     'Resistance': vm_row[res_name],
                     'VerifiedBuild': constants.TargetBuild
                 })
             )
     
-    db.tri_world.execute_raw("DELETE FROM creature_template_spell WHERE CreatureID = %s", (vm_row['entry'],))
+    db.tri_world.execute_raw("DELETE FROM creature_template_spell WHERE CreatureID = %s", (vm_row['Entry'],))
     
-    spell_index = 0
-    for i in range(1, 4+1):
-        field_name = 'spell_id'+str(i)
-        if(vm_row[field_name] > 0):
-            db.tri_world.upsert(
-                db.UpsertQuery("creature_template_spell").values({
-                    'CreatureID': vm_row['entry'],
-                    '`Index`': spell_index,
-                    'Spell': vm_row[field_name],
-                    'VerifiedBuild': constants.TargetBuild
-                })
-            )
-            spell_index += 1
+    vm_spells = db.vm_world.select_one(
+        db.SelectQuery("creature_template_spells").where('entry', "=", vm_row['Entry'])
+    )
+    
+    if vm_spells:
+        spell_index = 0
+        for i in range(1, 10 + 1):
+            field_name = 'spell'+str(i)
+            if vm_spells.get(field_name, 0) > 0:
+                db.tri_world.upsert(
+                    db.UpsertQuery("creature_template_spell").values({
+                        'CreatureID': vm_row['Entry'],
+                        'Index': spell_index,
+                        'Spell': vm_spells[field_name],
+                        'VerifiedBuild': constants.TargetBuild
+                    })
+                )
+                spell_index += 1
 
     
-def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
+def _upsert_creature_entry(vm_ce_guid, vm_ce_id):
+    if vm_ce_guid is None or vm_ce_id is None:
+        return
+
     global next_entry_guid
     
     vm_row = db.vm_world.select_one(
-        db.SelectQuery("creature").where("guid", "=", vm_ce_guid).order_by("patch_max DESC")
+        db.SelectQuery("creature").where("guid", "=", vm_ce_guid)
     )
     vm_addon_row = db.vm_world.select_one(
-        db.SelectQuery("creature_addon").where('guid', "=", vm_ce_guid).order_by("patch DESC")
+        db.SelectQuery("creature_addon").where('guid', "=", vm_ce_guid)
     )
     
     if vm_row == None:
         return
     
-    if tri_ce_guid == None:
+    # Check if we already imported this GUID
+    existing_guid = db.tri_world.get_row_raw("SELECT guid FROM creature WHERE guid = %s", (vm_ce_guid,))
+    if existing_guid:
+        tri_ce_guid = vm_ce_guid
+    else:
         tri_ce_guid = next_entry_guid
         next_entry_guid += 1
-        db.tri_world.execute_raw("INSERT INTO creature (guid, id) VALUES (%s, %s)", (tri_ce_guid, vm_ce_id,))
-    elif tri_ce_guid < 0:
-        tri_ce_guid = abs(tri_ce_guid)
+        print(f"DEBUG: Inserting creature guid={tri_ce_guid}, id={vm_ce_id}")
         db.tri_world.execute_raw("INSERT INTO creature (guid, id) VALUES (%s, %s)", (tri_ce_guid, vm_ce_id,))
 
     # handle equipment
@@ -526,29 +468,29 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
     vm_equipment_id = 0
     try_vm_template = True
     if vm_addon_row:
-        vm_equipment_id = vm_addon_row['equipment_id']
-        try_vm_template = vm_equipment_id < 0
+        vm_equipment_id = vm_addon_row.get('equipment_id', 0)
+        try_vm_template = vm_equipment_id <= 0
     
     if try_vm_template:
         vm_template = db.vm_world.select_one(
-            db.SelectQuery("creature_template").select("entry, equipment_id").where("entry", "=", vm_ce_id)
+            db.SelectQuery("creature_template").select("Entry, EquipmentTemplateId").where("Entry", "=", vm_ce_id)
         )
         
         if vm_template:
-            vm_equipment_id = vm_template['equipment_id']
+            vm_equipment_id = vm_template['EquipmentTemplateId']
             
     if vm_equipment_id > 0:
         vm_equipment_row = db.vm_world.select_one(
-            db.SelectQuery("creature_equip_template").where("entry", "=", vm_equipment_id).order_by("patch_max DESC, probability DESC")    #TODO handle multiple probable options, maybe related to TC equipment_id == -1 ?
+            db.SelectQuery("creature_equip_template").where("entry", "=", vm_equipment_id)
         )
         
         if vm_equipment_row:
             existing_equip_row = db.tri_world.select_one(
                 db.SelectQuery("creature_equip_template").where(
                     db.GroupCondition("AND").condition("CreatureID", "=", vm_row['id'])
-                        .condition("ItemID1", "=", vm_equipment_row['item1'])
-                        .condition("ItemID2", "=", vm_equipment_row['item2'])
-                        .condition("ItemID3", "=", vm_equipment_row['item3'])
+                        .condition("ItemID1", "=", vm_equipment_row['equipentry1'])
+                        .condition("ItemID2", "=", vm_equipment_row['equipentry2'])
+                        .condition("ItemID3", "=", vm_equipment_row['equipentry3'])
                 )
             )
             
@@ -562,13 +504,13 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
                     db.UpsertQuery("creature_equip_template").values({
                         'CreatureID': vm_row['id'],
                         'ID': next_equip_id,
-                        'ItemID1': vm_equipment_row['item1'],
+                        'ItemID1': vm_equipment_row['equipentry1'],
                         'AppearanceModID1': 0,
                         'ItemVisual1': 0,
-                        'ItemID2': vm_equipment_row['item2'],
+                        'ItemID2': vm_equipment_row['equipentry2'],
                         'AppearanceModID2': 0,
                         'ItemVisual2': 0,
-                        'ItemID3': vm_equipment_row['item3'],
+                        'ItemID3': vm_equipment_row['equipentry3'],
                         'AppearanceModID3': 0,
                         'ItemVisual3': 0,
                         'VerifiedBuild': constants.TargetBuild
@@ -581,17 +523,17 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
         'map': vm_row['map'],
         #...
         'phaseId': 0, #TODO check
-        'modelid': vm_addon_row['display_id'] if vm_addon_row != None else 0,
+        'modelid': 0,
         'equipment_id': tri_equip_id,
         'position_x': vm_row['position_x'],
         'position_y': vm_row['position_y'],
         'position_z': vm_row['position_z'],
         'orientation': vm_row['orientation'],
         'spawntimesecs': vm_row['spawntimesecsmin'],
-        'wander_distance': vm_row['wander_distance'],
+        'wander_distance': vm_row.get('spawndist', 0),
         #'curhealth': ...
         #'curmana': ...
-        'MovementType': vm_row['movement_type'],
+        'MovementType': vm_row.get('MovementType', vm_row.get('movement_type', 0)),
         #flags...
         'VerifiedBuild': constants.TargetBuild
     })
@@ -613,10 +555,11 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
             db.SelectQuery("game_event_creature").where('guid', "=", tri_ce_guid)
         )
         
-        if existing_event_row == None:
+        event_val = vm_event_row['event']
+        if existing_event_row == None and -128 <= event_val <= 127:
             db.tri_world.upsert(
                 db.UpsertQuery("game_event_creature").values({
-                    'eventEntry': vm_event_row['event'],
+                    'eventEntry': event_val,
                     'guid': tri_ce_guid
                 })
             )
@@ -627,27 +570,27 @@ def import_creature_models():
     db.tri_world.execute_raw("DELETE FROM creature_model_info")
     
     vm_rows = db.vm_world.select_chunked(
-        db.SelectQuery("creature_display_info_addon").order_by("build ASC"),
+        db.SelectQuery("creature_model_info"),
         500
     )
     
     for vm_row in vm_rows:
         existing_row = db.tri_world.select_one(
-            db.SelectQuery("creature_model_info").where("DisplayID", "=", vm_row['display_id'])
+            db.SelectQuery("creature_model_info").where("DisplayID", "=", vm_row['modelid'])
         )
         
         upsert = db.UpsertQuery("creature_model_info").values({
             'BoundingRadius': vm_row['bounding_radius'],
             'CombatReach': vm_row['combat_reach'],
-            'DisplayID_Other_Gender': vm_row['display_id_other_gender'],
+            'DisplayID_Other_Gender': vm_row['modelid_other_gender'],
             'VerifiedBuild': constants.TargetBuild
         })
         
         if existing_row == None:
             upsert.values({
-                'DisplayID': vm_row['display_id']
+                'DisplayID': vm_row['modelid']
             })
         else:
-            upsert.where("DisplayID", "=", vm_row['display_id'])
+            upsert.where("DisplayID", "=", vm_row['modelid'])
             
         db.tri_world.upsert(upsert)

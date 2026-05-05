@@ -16,10 +16,42 @@ def import_npc_text():
         500
     )
     
+    max_bt = db.tri_hotfix.get_row_raw("SELECT MAX(ID) FROM broadcast_text")
+    next_bt_id = max_bt[0] + 1 if max_bt and max_bt[0] else 1000000
+    
     for vm_row in vm_rows:
-        vm_row['VerifiedBuild'] = constants.TargetBuild
+        tri_row = {
+            'ID': vm_row['ID'],
+            'VerifiedBuild': constants.TargetBuild,
+            'Probability0': vm_row.get('prob0', 0),
+            'Probability1': vm_row.get('prob1', 0),
+            'Probability2': vm_row.get('prob2', 0),
+            'Probability3': vm_row.get('prob3', 0),
+            'Probability4': vm_row.get('prob4', 0),
+            'Probability5': vm_row.get('prob5', 0),
+            'Probability6': vm_row.get('prob6', 0),
+            'Probability7': vm_row.get('prob7', 0),
+        }
+        
+        for i in range(8):
+            text0 = vm_row.get(f'text{i}_0')
+            text1 = vm_row.get(f'text{i}_1')
+            
+            if text0 or text1:
+                bt_id = next_bt_id
+                next_bt_id += 1
+                
+                db.tri_hotfix.execute_raw(
+                    "INSERT INTO broadcast_text (ID, LanguageID, Text, Text1, EmoteID1, EmoteID2, EmoteID3, VerifiedBuild, ConditionID, EmotesID, Flags, ChatBubbleDurationMs, VoiceOverPriorityID, SoundKitID1, SoundKitID2, EmoteDelay1, EmoteDelay2, EmoteDelay3) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+                    (bt_id, vm_row.get(f'lang{i}', 0), text0 or '', text1 or '', vm_row.get(f'em{i}_0', 0), vm_row.get(f'em{i}_1', 0), vm_row.get(f'em{i}_2', 0), constants.TargetBuild)
+                )
+                tri_row[f'BroadcastTextID{i}'] = bt_id
+            else:
+                tri_row[f'BroadcastTextID{i}'] = 0
+                
         db.tri_world.upsert(
-            db.UpsertQuery("npc_text").values(vm_row)
+            db.UpsertQuery("npc_text").values(tri_row)
         )
         
 def import_vendors():
@@ -39,7 +71,7 @@ def _handle_vendor_templates():
         )
         
         vm_creature_templates = db.vm_world.select_all(
-            db.SelectQuery("creature_template").select("entry").where('vendor_id',"=", vm_vendor_entry['entry'])
+            db.SelectQuery("creature_template").select("entry").where('VendorTemplateId',"=", vm_vendor_entry['entry'])
         )     
         
         for vm_creature in vm_creature_templates:
@@ -60,6 +92,8 @@ def _handle_vendor_entries():
 def _upsert_vendor_item(creature_id, vm_vendor_row):
     
     upsert = db.UpsertQuery("npc_vendor").values({
+            'entry': creature_id,
+            'item': vm_vendor_row['item'],
             'slot': vm_vendor_row['slot'],
             'maxcount': vm_vendor_row['maxcount'],
             'incrtime': vm_vendor_row['incrtime'],
@@ -71,24 +105,5 @@ def _upsert_vendor_item(creature_id, vm_vendor_row):
             'VerifiedBuild': constants.TargetBuild
         })
     #TODO vmangos itemflags
-    
-    match_existing = db.GroupCondition("AND").condition(
-        'entry', "=", creature_id
-    ).condition(
-        'item', "=", vm_vendor_row['item']
-    )
-    
-    existing = db.tri_world.select_one(
-        db.SelectQuery("npc_vendor").where(match_existing)
-    )
-    
-    if existing == None:
-        upsert.values({
-            'entry': creature_id,
-            'item': vm_vendor_row['item'],
-        })
-    else:
-        upsert.where(match_existing)
-    
     
     db.tri_world.upsert(upsert)

@@ -2,6 +2,10 @@
 
 import constants
 import database as db
+import datetime
+
+MAX_TIMESTAMP = datetime.datetime(2038, 1, 18, 0, 0, 0)
+MIN_TIMESTAMP = datetime.datetime(1970, 1, 2, 0, 0, 0)
 
 
 def Import():
@@ -21,20 +25,19 @@ def Import():
     db.tri_world.execute_raw("DELETE FROM game_event_seasonal_questrelation")
     
     vm_rows = db.vm_world.select_all(
-        db.SelectQuery("game_event").where(
-            db.GroupCondition("AND").condition(
-                'patch_max', "=", 10
-            ).condition(
-                'disabled', '=', 0
-            )
-        )
+        db.SelectQuery("game_event ge")
+        .join("JOIN game_event_time et ON ge.entry = et.entry")
+        .select("ge.*, et.start_time, et.end_time")
     )
     
     for vm_row in vm_rows:
+        if vm_row['entry'] > 255:
+            continue
+            
         upsert = db.UpsertQuery("game_event").values({
             'eventEntry': vm_row['entry'],
-            'start_time': vm_row['start_time'],
-            'end_time': vm_row['end_time'],
+            'start_time': max(min(vm_row['start_time'], MAX_TIMESTAMP), MIN_TIMESTAMP),
+            'end_time': max(min(vm_row['end_time'], MAX_TIMESTAMP), MIN_TIMESTAMP),
             'occurence': vm_row['occurence'],
             'length': vm_row['length'],
             'holiday': vm_row['holiday'],

@@ -74,8 +74,8 @@ def _upsert_quest_template(vm_qt, tri_qt = None):
     
     upsert_query = db.UpsertQuery("quest_template").values({
         'QuestType': vm_qt['Method'],
-        'QuestLevel': vm_qt['QuestLevel'],
-        'MinLevel': vm_qt['MinLevel'],
+        'QuestLevel': min(127, max(-128, vm_qt['QuestLevel'])),
+        'MinLevel': min(127, max(-128, vm_qt['MinLevel'])),
         'QuestSortID': vm_qt['ZoneOrSort'],
         'QuestInfoID': vm_qt['Type'],
         'SuggestedGroupNum': vm_qt['SuggestedPlayers'],
@@ -261,7 +261,7 @@ def _update_quest_objectives(quest_id, vm_qt):
         objective_upsert = db.UpsertQuery("quest_objectives").values({
             'QuestID': quest_id,
             'type': intermediate[0],
-            '`Order`': order_index,
+            'Order': order_index,
             'StorageIndex': effective_storage_index,
             'ObjectID': intermediate[1],
             'Amount': intermediate[2],
@@ -278,9 +278,10 @@ def _update_quest_objectives(quest_id, vm_qt):
             objective_upsert.where('ID', '=', existing_id)
         else:
             last_id = db.tri_world.get_row_raw("SELECT MAX(ID) FROM quest_objectives")
-            added_id = last_id[0] + 1
+            next_id = last_id[0] + 1 if last_id and last_id[0] is not None else 1
+            added_id = next_id
             objective_upsert.values({
-                'ID': last_id[0] + 1
+                'ID': next_id
             })
             
         db.tri_world.upsert(objective_upsert)

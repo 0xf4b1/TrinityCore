@@ -11,7 +11,7 @@ def handle_enchants():
     db.tri_world.execute_raw("DELETE FROM item_enchantment_template")
     
     vm_rows = db.vm_world.select_chunked(
-        db.SelectQuery("item_enchantment_template").where('patch_max',"=", 10).order_by("entry ASC"),
+        db.SelectQuery("item_enchantment_template").order_by("entry ASC"),
         500
     )
     

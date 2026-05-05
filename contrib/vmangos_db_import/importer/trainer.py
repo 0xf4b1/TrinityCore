@@ -4,11 +4,11 @@ import constants
 import database as db
 
 def Import():
-    vm_trainer_rows = db.vm_world.get_rows_raw("SELECT entry, content_default FROM npc_trainer_greeting")
+    vm_trainer_rows = db.vm_world.get_rows_raw("SELECT Entry, Text FROM trainer_greeting")
     
     for trainer_row in vm_trainer_rows:
         vm_creature_template = db.vm_world.get_row_raw((
-            "SELECT entry, gossip_menu_id, trainer_type, trainer_id FROM creature_template "
+            "SELECT entry, GossipMenuId, TrainerType, TrainerTemplateId FROM creature_template "
             "WHERE entry = %s"
         ), (trainer_row[0],))
         
@@ -49,7 +49,7 @@ def Import():
         # class spells
         vm_class_spells = db.vm_world.get_rows_raw((
             "SELECT spell, spellcost, reqskill, reqskillvalue, reqlevel "
-            "FROM npc_trainer_template WHERE entry = %s AND build_max = 5875"
+            "FROM npc_trainer_template WHERE entry = %s"
         ), (vm_creature_template[3],))
         
         for vm_class_spell in vm_class_spells:
@@ -58,7 +58,7 @@ def Import():
         #individual spells
         vm_spells = db.vm_world.get_rows_raw((
             "SELECT spell, spellcost, reqskill, reqskillvalue, reqlevel "
-            "FROM npc_trainer WHERE entry = %s AND build_max = 5875"
+            "FROM npc_trainer WHERE entry = %s"
             ), (trainer_row[0],))
 
         for vm_spell in vm_spells:
