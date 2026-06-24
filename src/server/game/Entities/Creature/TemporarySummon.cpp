@@ -31,6 +31,7 @@
 #include "Player.h"
 #include "SmoothPhasing.h"
 #include "SpellMgr.h"
+#include "bpet_ai.h"
 #include <boost/container/small_vector.hpp>
 #include <sstream>
 
@@ -335,6 +336,14 @@ void TempSummon::UnSummon(uint32 msTime)
         return;
     }
 
+    //npcbot
+    if (IsNPCBotPet())
+    {
+        if (Creature* petowner = GetBotPetAI()->GetPetsOwner())
+            petowner->AI()->SummonedCreatureDespawn(this);
+    }
+    else
+    //end npcbot
     if (WorldObject * owner = GetSummoner())
     {
         if (owner->GetTypeId() == TYPEID_UNIT && owner->ToCreature()->IsAIEnabled())

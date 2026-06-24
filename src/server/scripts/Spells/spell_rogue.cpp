@@ -34,6 +34,10 @@
 #include "SpellMgr.h"
 #include "SpellScript.h"
 
+//npcbot
+#include "Creature.h"
+//end npcbot
+
 enum RogueSpells
 {
     SPELL_ROGUE_ADRENALINE_RUSH                     = 13750,
@@ -47,6 +51,7 @@ enum RogueSpells
     SPELL_ROGUE_CHEAT_DEATH_DUMMY                   = 31231,
     SPELL_ROGUE_CHEATED_DEATH                       = 45181,
     SPELL_ROGUE_CHEATING_DEATH                      = 45182,
+    SPELL_ROGUE_CHEAT_DEATH_COOLDOWN                = 31232,
     SPELL_ROGUE_DEATH_FROM_ABOVE                    = 152150,
     SPELL_ROGUE_GRAND_MELEE                         = 193358,
     SPELL_ROGUE_GRAPPLING_HOOK                      = 195457,
@@ -200,6 +205,15 @@ class spell_rog_cheat_death : public AuraScript
             && ValidateSpellEffect({ { spellInfo->Id, EFFECT_1 } });
     }
 
+    bool Load() override
+    {
+        //npcbot
+        if (GetUnitOwner()->IsNPCBot())
+            return true;
+        //end npcbot
+        return GetUnitOwner()->GetTypeId() == TYPEID_PLAYER;
+    }
+
     void HandleAbsorb(AuraEffect const* /*aurEff*/, DamageInfo const& /*dmgInfo*/, uint32& absorbAmount)
     {
         Unit* target = GetTarget();
@@ -222,6 +236,69 @@ class spell_rog_cheat_death : public AuraScript
     {
         OnEffectAbsorb += AuraEffectAbsorbOverkillFn(spell_rog_cheat_death::HandleAbsorb, EFFECT_0);
     }
+};
+
+//npcbot - extended cheat death version for bots
+class spell_rog_cheat_death_v2 : public AuraScript
+{
+    PrepareAuraScript(spell_rog_cheat_death_v2);
+
+    bool Load() override
+    {
+        absorbChance = GetEffectInfo(EFFECT_0).CalcValue();
+        return true;
+    }
+
+    bool Validate(SpellInfo const* spellInfo) override
+    {
+        return ValidateSpellInfo({ SPELL_ROGUE_CHEAT_DEATH_DUMMY, SPELL_ROGUE_CHEATED_DEATH, SPELL_ROGUE_CHEATING_DEATH, SPELL_ROGUE_CHEAT_DEATH_COOLDOWN })
+            && ValidateSpellEffect({ { spellInfo->Id, EFFECT_0 } });
+    }
+
+    void HandleAbsorb(AuraEffect const* /*aurEff*/, DamageInfo const& dmgInfo, uint32& absorbAmount)
+    {
+        //npcbot
+        if (Creature* bot = GetTarget()->ToCreature())
+        {
+            if (dmgInfo.GetDamage() < bot->GetHealth() || bot->HasSpellCooldown(SPELL_ROGUE_CHEAT_DEATH_COOLDOWN) ||
+                bot->GetSpellHistory()->HasCooldown(SPELL_ROGUE_CHEAT_DEATH_COOLDOWN) || !roll_chance_i(absorbChance))
+                return;
+
+            bot->CastSpell(bot, SPELL_ROGUE_CHEAT_DEATH_COOLDOWN, true);
+            bot->GetSpellHistory()->AddCooldown(SPELL_ROGUE_CHEAT_DEATH_COOLDOWN, 0, std::chrono::minutes(1));
+
+            uint32 health10 = bot->CountPctFromMaxHealth(10);
+
+            if (bot->GetHealth() > health10)
+                absorbAmount = dmgInfo.GetDamage() - bot->GetHealth() + health10;
+            else
+                absorbAmount = dmgInfo.GetDamage();
+
+            return;
+        }
+        //end npcbot
+
+        Player* target = GetTarget()->ToPlayer();
+        if (dmgInfo.GetDamage() < target->GetHealth() || target->GetSpellHistory()->HasCooldown(SPELL_ROGUE_CHEAT_DEATH_COOLDOWN) || !roll_chance_i(absorbChance))
+            return;
+
+        target->GetSpellHistory()->AddCooldown(SPELL_ROGUE_CHEAT_DEATH_COOLDOWN, 0, std::chrono::minutes(1));
+
+        uint32 health10 = target->CountPctFromMaxHealth(10);
+
+        if (target->GetHealth() > health10)
+            absorbAmount = dmgInfo.GetDamage() - target->GetHealth() + health10;
+        else
+            absorbAmount = dmgInfo.GetDamage();
+    }
+
+    void Register() override
+    {
+        OnEffectAbsorb += AuraEffectAbsorbOverkillFn(spell_rog_cheat_death_v2::HandleAbsorb, EFFECT_0);
+    }
+
+private:
+    uint32 absorbChance = 0;
 };
 
 // 2818 - Deadly Poison
@@ -1041,6 +1118,7 @@ void AddSC_rogue_spell_scripts()
     RegisterSpellScript(spell_rog_blackjack);
     RegisterSpellScript(spell_rog_blade_flurry);
     RegisterSpellScript(spell_rog_cheat_death);
+    RegisterSpellScript(spell_rog_cheat_death_v2);
     RegisterSpellScript(spell_rog_deadly_poison);
     RegisterSpellScript(spell_rog_envenom);
     RegisterSpellScript(spell_rog_eviscerate);

@@ -19,6 +19,7 @@
 #define TRINITY_FORMULAS_H
 
 #include "Creature.h"
+#include "DB2Stores.h"
 #include "GameTables.h"
 #include "Log.h"
 #include "Map.h"

@@ -47,6 +47,12 @@
 #include "WorldStateMgr.h"
 #include <cstdarg>
 
+//npcbot
+#include "bot_ai.h"
+#include "botdatamgr.h"
+#include "botmgr.h"
+//end npcbot
+
 template<class Do>
 void Battleground::BroadcastWorker(Do& _do)
 {
@@ -138,10 +144,13 @@ Battleground::~Battleground()
     // remove from bg free slot queue
     RemoveFromBGFreeSlotQueue();
 
-    for (BattlegroundScoreMap::const_iterator itr = PlayerScores.begin(); itr != PlayerScores.end(); ++itr)
+for (BattlegroundScoreMap::const_iterator itr = PlayerScores.begin(); itr != PlayerScores.end(); ++itr)
         delete itr->second;
 
-    _playerPositions.clear();
+    //npcbot
+    for (auto const& itr2 : BotScores)
+        delete itr2.second;
+    //end npcbot
 }
 
 void Battleground::Update(uint32 diff)
@@ -149,6 +158,9 @@ void Battleground::Update(uint32 diff)
     if (!PreUpdateImpl(diff))
         return;
 
+    //npcbot
+    if (m_Bots.empty())
+    //end npcbot
     if (!GetPlayersSize())
     {
         //BG is empty
@@ -165,6 +177,17 @@ void Battleground::Update(uint32 diff)
             m_SetDeleteThis = true;
         return;
     }
+
+    //npcbot: end BG if no real players exist
+    if (GetStatus() != STATUS_WAIT_LEAVE)
+    {
+        if (m_Players.empty() && !m_Bots.empty())
+        {
+            EndNow();
+            return;
+        }
+    }
+    //end npcbot
 
     switch (GetStatus())
     {
@@ -504,6 +527,12 @@ inline void Battleground::_ProcessLeave(uint32 diff)
 Player* Battleground::_GetPlayer(ObjectGuid guid, bool offlineRemove, char const* context) const
 {
     Player* player = nullptr;
+
+    //npcbot
+    if (guid.IsCreature())
+        return player;
+    //end npcbot
+
     if (!offlineRemove)
     {
         // should this be ObjectAccessor::FindConnectedPlayer() to return players teleporting ?
@@ -591,11 +620,40 @@ void Battleground::PlaySoundToTeam(uint32 soundID, Team team)
     SendPacketToTeam(team, WorldPackets::Misc::PlaySound(ObjectGuid::Empty, soundID, 0).Write());
 }
 
+//npcbot
+void Battleground::AddBot(Creature* bot)
+{
+    ObjectGuid guid = bot->GetGUID();
+    Team team = !bot->IsFreeBot() ? bot->GetBotOwner()->GetBGTeam() : (BotDataMgr::GetTeamIdForFaction(bot->GetFaction()) == TEAM_ALLIANCE) ? ALLIANCE : HORDE;
+
+    BattlegroundBot bb;
+    bb.Team = uint32(team);
+    m_Bots[guid] = bb;
+
+    UpdatePlayersCountByTeam(team, false);
+
+    WorldPackets::Battleground::BattlegroundPlayerJoined botJoined;
+    botJoined.Guid = bot->GetGUID();
+    SendPacketToTeam(team, botJoined.Write(), nullptr);
+
+    AddOrSetBotToCorrectBgGroup(bot, uint32(team));
+
+    bot->GetBotAI()->SetBG(this);
+    bot->GetBotAI()->OnBotEnterBattleground();
+}
+//end npcbot
+
 void Battleground::CastSpellOnTeam(uint32 SpellID, Team team)
 {
     for (BattlegroundPlayerMap::const_iterator itr = m_Players.begin(); itr != m_Players.end(); ++itr)
         if (Player* player = _GetPlayerForTeam(team, itr, "CastSpellOnTeam"))
             player->CastSpell(player, SpellID, true);
+    //npcbot
+    for (auto const& kv : m_Bots)
+        if (kv.second.Team == team)
+            if (Creature* bot = GetBgMap()->GetCreature(kv.first))
+                bot->CastSpell(bot, SpellID, true);
+    //end npcbot
 }
 
 void Battleground::RemoveAuraOnTeam(uint32 SpellID, Team team)
@@ -870,6 +928,15 @@ void Battleground::RemovePlayerAtLeave(ObjectGuid guid, bool Transport, bool Sen
             player->ResurrectPlayer(1.0f);
             player->SpawnCorpseBones();
         }
+
+        //npcbot
+        if (player->HaveBot())
+        {
+            BotMap const* map = player->GetBotMgr()->GetBotMap();
+            for (BotMap::const_iterator itr = map->begin(); itr != map->end(); ++itr)
+                RemoveBotAtLeave(itr->first);
+        }
+        //end npcbot
     }
     else
     {
@@ -944,6 +1011,83 @@ void Battleground::RemovePlayerAtLeave(ObjectGuid guid, bool Transport, bool Sen
 
     //battleground object will be deleted next Battleground::Update() call
 }
+
+//npcbot
+void Battleground::RemoveBotAtLeave(ObjectGuid guid)
+{
+    Team team = Team(GetBotTeam(guid));
+
+    // Remove from lists/maps
+    bool participant = false;
+    BattlegroundBotMap::iterator itr = m_Bots.find(guid);
+    if (itr != m_Bots.end())
+    {
+        UpdatePlayersCountByTeam(team, true); // -1 player
+        m_Bots.erase(itr);
+        participant = true;
+    }
+
+    // delete player score if exists
+    auto const& itr2 = BotScores.find(guid);
+    if (itr2 != BotScores.end())
+    {
+        delete itr2->second;
+        BotScores.erase(itr2);
+    }
+
+    RemoveBotFromResurrectQueue(guid);
+
+    // BG subclass specific code
+    RemoveBot(guid);
+
+    if (participant) // if the player was a match participant, remove auras, calc rating, update queue
+    {
+        // remove from raid group if player is member
+        if (Group* group = GetBgRaid(team))
+        {
+            if (group->IsMember(guid))
+            {
+                if (!group->RemoveMember(guid))                // group was disbanded
+                    SetBgRaid(team, nullptr);
+            }
+        }
+
+        // Let others know
+        WorldPackets::Battleground::BattlegroundPlayerLeft botLeft;
+        botLeft.Guid = guid;
+        SendPacketToTeam(team, botLeft.Write(), nullptr);
+
+        DecreaseInvitedCount(team);
+
+        //we should update battleground queue, but only if bg isn't ending
+        if (isBattleground() && GetStatus() < STATUS_WAIT_LEAVE)
+        {
+            BattlegroundTypeId bgTypeId = GetTypeID();
+            BattlegroundQueueTypeId bgQueueTypeId = BattlegroundMgr::BGQueueTypeId(uint16(bgTypeId), BattlegroundQueueIdType::Battleground, false, 0);
+
+            // a player has left the battleground, so there are free slots -> add to queue
+            AddToBGFreeSlotQueue();
+            sBattlegroundMgr->ScheduleQueueUpdate(0, bgQueueTypeId, GetBracketId());
+        }
+    }
+
+    if (Creature const* bot = BotDataMgr::FindBot(guid.GetEntry()))
+    {
+        if (bot->HasAuraType(SPELL_AURA_SPIRIT_OF_REDEMPTION))
+            const_cast<Creature*>(bot)->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
+        const_cast<Creature*>(bot)->RemoveAurasByType(SPELL_AURA_MOUNTED);
+        const_cast<Creature*>(bot)->RemoveUnitFlag(UNIT_FLAG_IMMUNE);
+        const_cast<Creature*>(bot)->ClearUnitState(UNIT_STATE_STUNNED);
+
+        bot->GetBotAI()->SetBG(nullptr);
+        if (bot->IsWandererBot())
+        {
+            bot->GetBotAI()->canUpdate = false;
+            BotDataMgr::DespawnWandererBot(guid.GetEntry());
+        }
+    }
+}
+//end npcbot
 
 // this method is called when no players remains in battleground
 void Battleground::Reset()
@@ -1137,6 +1281,30 @@ void Battleground::AddOrSetPlayerToCorrectBgGroup(Player* player, Team team)
     }
 }
 
+//npcbot
+void Battleground::AddOrSetBotToCorrectBgGroup(Creature* bot, uint32 team)
+{
+    ObjectGuid botGuid = bot->GetGUID();
+    Group* group = GetBgRaid(Team(team));
+    if (!group)                                      // first player joined
+    {
+        group = new Group;
+        SetBgRaid(Team(team), group);
+        group->Create(bot);
+    }
+    else                                            // raid already exist
+    {
+        if (group->IsMember(botGuid))
+        {
+            uint8 subgroup = group->GetMemberGroup(botGuid);
+            bot->SetBattlegroundOrBattlefieldRaid(group, subgroup);
+        }
+        else
+            group->AddMember(bot);
+    }
+}
+//end npcbot
+
 // This method should be called when player logs into running battleground
 void Battleground::EventPlayerLoggedIn(Player* player)
 {
@@ -1318,6 +1486,18 @@ bool Battleground::UpdatePlayerScore(Player* player, uint32 type, uint32 value, 
 
     return true;
 }
+
+//npcbot
+bool Battleground::UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool /*doAddHonor*/)
+{
+    BattlegroundScoreMap::const_iterator itr = BotScores.find(bot->GetGUID());
+    if (itr == BotScores.end())
+        return false;
+
+    itr->second->UpdateScore(type, value);
+    return true;
+}
+//end npcbot
 
 bool Battleground::AddObject(uint32 type, uint32 entry, float x, float y, float z, float o, float rotation0, float rotation1, float rotation2, float rotation3, uint32 /*respawnTime*/, GOState goState)
 {
@@ -1689,6 +1869,106 @@ void Battleground::HandleKillPlayer(Player* victim, Player* killer)
         RewardXPAtKill(killer, victim);
     }
 }
+void Battleground::HandleBotKillBot(Creature* killer, Creature* victim)
+{
+    UpdateBotScore(victim, SCORE_DEATHS, 1);
+    // Add +1 kills to group and +1 killing_blows to killer
+    if (killer)
+    {
+        uint32 team = GetBotTeam(killer->GetGUID());
+
+        UpdateBotScore(killer, SCORE_HONORABLE_KILLS, 1);
+        UpdateBotScore(killer, SCORE_KILLING_BLOWS, 1);
+
+        for (BattlegroundPlayerMap::const_iterator itr = m_Players.begin(); itr != m_Players.end(); ++itr)
+        {
+            Player* creditedPlayer = ObjectAccessor::FindPlayer(itr->first);
+            if (creditedPlayer && creditedPlayer->GetTeam() == team && creditedPlayer->IsAtGroupRewardDistance(victim))
+                UpdatePlayerScore(creditedPlayer, SCORE_HONORABLE_KILLS, 1);
+        }
+
+        for (auto const& kv : m_Bots)
+        {
+            if (kv.second.Team != team || kv.first == killer->GetGUID())
+                continue;
+            Creature const* teamedBot = BotDataMgr::FindBot(kv.first.GetEntry());
+            if (teamedBot && teamedBot->GetDistance(victim) <= sWorld->getFloatConfig(CONFIG_GROUP_XP_DISTANCE))
+                UpdateBotScore(teamedBot, SCORE_HONORABLE_KILLS, 1);
+        }
+    }
+    if (!isArena() && !victim->hasLootRecipient()) // Prevent double reward (AI->KilledUnit (killing blow) and Unit::Kill (recipient))
+        RewardXPAtKill(killer, victim);
+}
+void Battleground::HandleBotKillPlayer(Creature* killer, Player* victim)
+{
+    UpdateBotScore(killer, SCORE_HONORABLE_KILLS, 1);
+    UpdateBotScore(killer, SCORE_KILLING_BLOWS, 1);
+}
+
+void Battleground::HandlePlayerKillBot(Creature* victim, Player* killer)
+{
+    UpdateBotScore(victim, SCORE_DEATHS, 1);
+    // Add +1 kills to group and +1 killing_blows to killer
+    if (killer)
+    {
+        uint32 team = killer->GetTeam();
+
+        UpdatePlayerScore(killer, SCORE_HONORABLE_KILLS, 1);
+        UpdatePlayerScore(killer, SCORE_KILLING_BLOWS, 1);
+
+        for (BattlegroundPlayerMap::const_iterator itr = m_Players.begin(); itr != m_Players.end(); ++itr)
+        {
+            Player* creditedPlayer = ObjectAccessor::FindPlayer(itr->first);
+            if (!creditedPlayer || creditedPlayer == killer)
+                continue;
+
+            if (creditedPlayer->GetTeam() == killer->GetTeam() && creditedPlayer->IsAtGroupRewardDistance(victim))
+                UpdatePlayerScore(creditedPlayer, SCORE_HONORABLE_KILLS, 1);
+        }
+
+        for (auto const& kv : m_Bots)
+        {
+            if (kv.second.Team != team || kv.first == killer->GetGUID())
+                continue;
+            Creature const* teamedBot = BotDataMgr::FindBot(kv.first.GetEntry());
+            if (teamedBot && teamedBot->GetDistance(victim) <= sWorld->getFloatConfig(CONFIG_GROUP_XP_DISTANCE))
+                UpdateBotScore(teamedBot, SCORE_HONORABLE_KILLS, 1);
+        }
+    }
+    if (!isArena())
+        RewardXPAtKill(killer, victim);
+}
+
+TeamId Battleground::GetOtherTeamId(TeamId teamId) const
+{
+    return (teamId == TEAM_ALLIANCE) ? TEAM_HORDE : (teamId == TEAM_HORDE) ? TEAM_ALLIANCE : teamId;
+}
+
+TeamId Battleground::GetBotTeamId(ObjectGuid guid) const
+{
+    uint32 team = GetBotTeam(guid);
+    switch (team)
+    {
+        case ALLIANCE:
+            return TEAM_ALLIANCE;
+        case HORDE:
+            return TEAM_HORDE;
+        case TEAM_ALLIANCE:
+        case TEAM_HORDE:
+            return TeamId(team);
+        default:
+            return TEAM_NEUTRAL;
+    }
+}
+
+uint32 Battleground::GetBotTeam(ObjectGuid guid) const
+{
+    BattlegroundBotMap::const_iterator itr = m_Bots.find(guid);
+    if (itr != m_Bots.end())
+        return itr->second.Team;
+    return 0;
+}
+//end npcbot
 
 // Return the player's team based on battlegroundplayer info
 // Used in same faction arena matches mainly
@@ -1707,6 +1987,14 @@ Team Battleground::GetOtherTeam(Team team) const
 
 bool Battleground::IsPlayerInBattleground(ObjectGuid guid) const
 {
+    //npcbot
+    if (guid.IsCreature())
+    {
+        BattlegroundBotMap::const_iterator bitr = m_Bots.find(guid);
+        if (bitr != m_Bots.end())
+            return true;
+    }
+    //end npcbot
     BattlegroundPlayerMap::const_iterator itr = m_Players.find(guid);
     if (itr != m_Players.end())
         return true;
@@ -1773,6 +2061,33 @@ WorldSafeLocsEntry const* Battleground::GetClosestGraveyard(Player* player)
     return sObjectMgr->GetClosestGraveyard(*player, GetPlayerTeam(player->GetGUID()), player);
 }
 
+//npcbot
+WorldSafeLocsEntry const* Battleground::GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const
+{
+    return sObjectMgr->GetClosestGraveyard(curPos, team, nullptr);
+}
+
+void Battleground::AddPlayerToResurrectQueue(ObjectGuid spiritGuid, ObjectGuid botGuid)
+{
+    m_BotResurrectQueue[spiritGuid].push_back(botGuid);
+}
+
+void Battleground::RemoveBotFromResurrectQueue(ObjectGuid guid)
+{
+    for (auto& pair : m_BotResurrectQueue)
+    {
+        auto& vec = pair.second;
+        for (auto it = vec.begin(); it != vec.end();)
+        {
+            if (*it == guid)
+                it = vec.erase(it);
+            else
+                ++it;
+        }
+    }
+}
+//end npcbot
+
 void Battleground::TriggerGameEvent(uint32 gameEventId, WorldObject* source /*= nullptr*/, WorldObject* target /*= nullptr*/)
 {
     ProcessEvent(target, gameEventId, source);
@@ -1795,6 +2110,83 @@ void Battleground::RewardXPAtKill(Player* killer, Player* victim)
         KillRewarder(Trinity::IteratorPair(std::begin(killers), std::end(killers)), victim, true).Reward();
     }
 }
+
+//npcbot
+void Battleground::RewardXPAtKill(Player* killer, Creature* victim)
+{
+    if (sWorld->getBoolConfig(CONFIG_BG_XP_FOR_KILL) && killer && victim)
+    {
+        Player* killers[] = { killer };
+        KillRewarder(Trinity::IteratorPair(std::begin(killers), std::end(killers)), victim, true).Reward();
+    }
+}
+
+void Battleground::RewardXPAtKill(Creature* killer, Player* victim)
+{
+    if (sWorld->getBoolConfig(CONFIG_BG_XP_FOR_KILL) && killer && victim)
+    {
+        Player* pkiller = killer->IsFreeBot() ? nullptr : killer->GetBotOwner();
+        if (!pkiller)
+        {
+            Team team = (BotDataMgr::GetTeamIdForFaction(killer->GetFaction()) == TEAM_ALLIANCE) ? ALLIANCE : HORDE;
+            if (Group const* group = GetBgRaid(team))
+            {
+                float mindist = SIZE_OF_GRIDS;
+                for (GroupReference const* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+                {
+                    if (Player* gPlayer = itr->GetSource())
+                    {
+                        float dist = gPlayer->GetExactDist2d(victim);
+                        if (dist < mindist)
+                        {
+                            mindist = dist;
+                            pkiller = gPlayer;
+                        }
+                    }
+                }
+            }
+        }
+        if (pkiller && pkiller->IsAtGroupRewardDistance(victim))
+        {
+            Player* killers[] = { pkiller };
+            KillRewarder(Trinity::IteratorPair(std::begin(killers), std::end(killers)), victim, true).Reward();
+        }
+    }
+}
+
+void Battleground::RewardXPAtKill(Creature* killer, Creature* victim)
+{
+    if (sWorld->getBoolConfig(CONFIG_BG_XP_FOR_KILL) && killer && victim)
+    {
+        Player* pkiller = killer->IsFreeBot() ? nullptr : killer->GetBotOwner();
+        if (!pkiller)
+        {
+            Team team = (BotDataMgr::GetTeamIdForFaction(killer->GetFaction()) == TEAM_ALLIANCE) ? ALLIANCE : HORDE;
+            if (Group const* group = GetBgRaid(team))
+            {
+                float mindist = SIZE_OF_GRIDS;
+                for (GroupReference const* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+                {
+                    if (Player* gPlayer = itr->GetSource())
+                    {
+                        float dist = gPlayer->GetExactDist2d(victim);
+                        if (dist < mindist)
+                        {
+                            mindist = dist;
+                            pkiller = gPlayer;
+                        }
+                    }
+                }
+            }
+        }
+        if (pkiller && pkiller->IsAtGroupRewardDistance(victim))
+        {
+            Player* killers[] = { pkiller };
+            KillRewarder(Trinity::IteratorPair(std::begin(killers), std::end(killers)), victim, true).Reward();
+        }
+    }
+}
+//end npcbot
 
 uint32 Battleground::GetTeamScore(TeamId teamId) const
 {

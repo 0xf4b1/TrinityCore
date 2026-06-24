@@ -61,6 +61,15 @@ class TC_GAME_API Arena : public Battleground
         void AddPlayer(Player* player, BattlegroundQueueTypeId queueId) override;
         void RemovePlayer(Player* /*player*/, ObjectGuid /*guid*/, uint32 /*team*/) override;
 
+        //npcbot
+        void AddBot(Creature* bot) override;
+        void RemoveBotAtLeave(ObjectGuid guid) override;
+        void RemoveBot(ObjectGuid /*guid*/) override;
+        void HandleBotKillPlayer(Creature* killer, Player* victim) override;
+        void HandleBotKillBot(Creature* killer, Creature* victim) override;
+        void HandlePlayerKillBot(Creature* victim, Player* killer) override;
+        //end npcbot
+
         void UpdateArenaWorldState();
 
         void HandleKillPlayer(Player* player, Player* killer) override;

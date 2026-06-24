@@ -60,6 +60,18 @@ struct npc_pet_dk_ebon_gargoyle : CasterAI
         }
     }
 
+    //npcbot: allow bot summons to select bot's target without being engaged themselves
+    void UpdateAI(uint32 diff) override
+    {
+        if (Unit const* creator = me->GetCreator())
+            if (creator->IsCreature() && !me->GetVictim())
+                if (Unit* victim = creator->GetVictim())
+                    AttackStart(victim);
+
+        CasterAI::UpdateAI(diff);
+    }
+    //end npcbot
+
     void JustDied(Unit* /*killer*/) override
     {
         // Stop Feeding Gargoyle when it dies

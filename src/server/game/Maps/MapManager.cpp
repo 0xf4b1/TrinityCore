@@ -29,6 +29,8 @@
 #include "ScriptMgr.h"
 #include "World.h"
 #include "WorldStateMgr.h"
+#include "botdatamgr.h"
+#include "botmgr.h"
 #include <boost/dynamic_bitset.hpp>
 #include <numeric>
 
@@ -49,6 +51,10 @@ void MapManager::Initialize()
     // Start mtmaps if needed.
     if (num_threads > 0)
         m_updater.activate(num_threads);
+
+    //npcbot: load bots
+    BotMgr::Initialize();
+    //end npcbot
 }
 
 void MapManager::InitializeVisibilityDistanceInfo()
@@ -138,11 +144,11 @@ BattlegroundMap* MapManager::CreateBattleground(uint32 mapId, uint32 instanceId,
 */
 Map* MapManager::CreateMap(uint32 mapId, Player* player)
 {
-    if (!player)
-        return nullptr;
-
     MapEntry const* entry = sMapStore.LookupEntry(mapId);
     if (!entry)
+        return nullptr;
+
+    if (!player && (entry->IsBattlegroundOrArena() || entry->IsDungeon() || entry->IsSplitByFaction()))
         return nullptr;
 
     std::unique_lock<std::shared_mutex> lock(_mapsLock);
@@ -286,6 +292,10 @@ uint32 MapManager::FindInstanceIdForPlayer(uint32 mapId, Player const* player) c
 
 void MapManager::Update(uint32 diff)
 {
+    //npcbot
+    BotDataMgr::Update(diff);
+    //end npcbot
+
     i_timer.Update(diff);
     if (!i_timer.Passed())
         return;
@@ -312,6 +322,10 @@ void MapManager::Update(uint32 diff)
     }
     if (m_updater.activated())
         m_updater.wait();
+
+    //npcbot
+    BotMgr::HandleDelayedTeleports();
+    //end npcbot
 
     for (iter = i_maps.begin(); iter != i_maps.end(); ++iter)
         iter->second->DelayedUpdate(uint32(i_timer.GetCurrent()));

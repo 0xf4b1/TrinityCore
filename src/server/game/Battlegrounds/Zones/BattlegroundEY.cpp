@@ -31,6 +31,10 @@
 #include "SpellInfo.h"
 #include "Util.h"
 
+//npcbot
+#include "botdatamgr.h"
+//end npcbot
+
 BattlegroundEY::BattlegroundEY(BattlegroundTemplate const* battlegroundTemplate) : Battleground(battlegroundTemplate)
 {
     BgObjects.resize(0);
@@ -42,6 +46,10 @@ BattlegroundEY::BattlegroundEY(BattlegroundTemplate const* battlegroundTemplate)
     _assaultEnabled = false;
     _assaultStackCount = 0;
     _flagAssaultTimer.Reset(BG_EY_FLAG_ASSAULT_TIMER);
+
+    std::fill(std::begin(m_PointState), std::end(m_PointState), EY_POINT_STATE_UNCONTROLLED);
+    std::fill(std::begin(m_PointOwnedByTeam), std::end(m_PointOwnedByTeam), 0);
+    _flagState = 0;
 }
 
 BattlegroundEY::~BattlegroundEY() { }
@@ -303,6 +311,7 @@ void BattlegroundEY::OnCaptureFlag(AreaTrigger* areaTrigger, Player* player)
 
 void BattlegroundEY::OnFlagStateChange(GameObject* /*flagInBase*/, FlagState /*oldValue*/, FlagState newValue, Player* player)
 {
+    _flagState = static_cast<uint8>(newValue);
     switch (newValue)
     {
         case FlagState::InBase:
@@ -357,6 +366,19 @@ void BattlegroundEY::AddPlayer(Player* player, BattlegroundQueueTypeId queueId)
         PlayerScores[player->GetGUID()] = new BattlegroundEYScore(player->GetGUID(), player->GetBGTeam());
 }
 
+//npcbot
+void BattlegroundEY::AddBot(Creature* bot)
+{
+    bool const isInBattleground = IsPlayerInBattleground(bot->GetGUID());
+    Battleground::AddBot(bot);
+    if (!isInBattleground)
+        BotScores[bot->GetGUID()] = new BattlegroundEYScore(bot->GetGUID(), GetBotTeam(bot->GetGUID()));
+
+    for (uint8 i = 0; i < EY_POINTS_MAX; ++i)
+        m_PlayersNearPoint[i].push_back(bot->GetGUID());
+}
+//end npcbot
+
 void BattlegroundEY::HandleAreaTrigger(Player* player, uint32 trigger, bool entered)
 {
     if (!player->IsAlive())                                  //hack code, must be removed later
@@ -385,6 +407,55 @@ void BattlegroundEY::HandleAreaTrigger(Player* player, uint32 trigger, bool ente
     }
 }
 
+//npcbot
+void BattlegroundEY::HandleBotAreaTrigger(Creature* bot, uint32 trigger)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    if (!bot->IsAlive())
+        return;
+
+    ObjectGuid botguid = bot->GetGUID();
+    uint32 botteam = GetBotTeam(botguid);
+
+    switch (trigger)
+    {
+        case TR_BLOOD_ELF_POINT:
+            if (m_PointState[BLOOD_ELF] == EY_POINT_UNDER_CONTROL && m_PointOwnedByTeam[BLOOD_ELF] == botteam)
+                if (_flagState && GetFlagPickerGUID() == botguid)
+                    EventBotCapturedFlag(bot, BG_EY_OBJECT_FLAG_BLOOD_ELF);
+            break;
+        case TR_FEL_REAVER_POINT:
+            if (m_PointState[FEL_REAVER] == EY_POINT_UNDER_CONTROL && m_PointOwnedByTeam[FEL_REAVER] == botteam)
+                if (_flagState && GetFlagPickerGUID() == botguid)
+                    EventBotCapturedFlag(bot, BG_EY_OBJECT_FLAG_FEL_REAVER);
+            break;
+        case TR_MAGE_TOWER_POINT:
+            if (m_PointState[MAGE_TOWER] == EY_POINT_UNDER_CONTROL && m_PointOwnedByTeam[MAGE_TOWER] == botteam)
+                if (_flagState && GetFlagPickerGUID() == botguid)
+                    EventBotCapturedFlag(bot, BG_EY_OBJECT_FLAG_MAGE_TOWER);
+            break;
+        case TR_DRAENEI_RUINS_POINT:
+            if (m_PointState[DRAENEI_RUINS] == EY_POINT_UNDER_CONTROL && m_PointOwnedByTeam[DRAENEI_RUINS] == botteam)
+                if (_flagState && GetFlagPickerGUID() == botguid)
+                    EventBotCapturedFlag(bot, BG_EY_OBJECT_FLAG_DRAENEI_RUINS);
+            break;
+        case 4512:
+        case 4515:
+        case 4517:
+        case 4519:
+        case 4530:
+        case 4531:
+        case 5866:
+            break;
+        default:
+            Battleground::HandleBotAreaTrigger(bot, trigger);
+            break;
+    }
+}
+//end npcbot
+
 bool BattlegroundEY::SetupBattleground()
 {
     UpdateWorldState(EY_MAX_RESOURCES, BG_EY_MAX_TEAM_SCORE);
@@ -397,6 +468,96 @@ bool BattlegroundEY::SetupBattleground()
     return true;
 }
 
+//npcbot
+void BattlegroundEY::RemoveBot(ObjectGuid /*guid*/)
+{
+}
+
+void BattlegroundEY::HandleBotKillPlayer(Creature* killer, Player* victim)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandleBotKillPlayer(killer, victim);
+}
+
+void BattlegroundEY::HandleBotKillBot(Creature* killer, Creature* victim)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandleBotKillBot(killer, victim);
+}
+
+void BattlegroundEY::HandlePlayerKillBot(Creature* victim, Player* killer)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandlePlayerKillBot(victim, killer);
+}
+
+void BattlegroundEY::EventBotDroppedFlag(Creature* /*bot*/)
+{
+    //npcbot: stub - EY flag drop handled by base class
+}
+
+void BattlegroundEY::EventBotClickedOnFlag(Creature* /*bot*/, GameObject* /*target_obj*/)
+{
+    //npcbot: stub - EY flag click handled by base class
+}
+
+void BattlegroundEY::EventBotCapturedFlag(Creature* bot, uint32 /*bgObjectType*/)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    TeamId team = GetBotTeamId(bot->GetGUID());
+    uint32 baseCount = GetControlledBaseCount(team);
+    if (baseCount > 0)
+    {
+        m_TeamScores[team] += BG_EY_FlagPoints[baseCount - 1];
+        UpdateWorldState(team == TEAM_ALLIANCE ? EY_ALLIANCE_RESOURCES : EY_HORDE_RESOURCES, m_TeamScores[team]);
+        if (m_TeamScores[team] >= BG_EY_MAX_TEAM_SCORE)
+            EndBattleground(team == TEAM_ALLIANCE ? ALLIANCE : HORDE);
+    }
+}
+
+void BattlegroundEY::EventBotTeamCapturedPoint(Creature const* bot, uint32 Point)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    TeamId team = GetBotTeamId(bot->GetGUID());
+    m_TeamScores[team] += BG_EY_FlagPoints[Point];
+    UpdateWorldState(team == TEAM_ALLIANCE ? EY_ALLIANCE_RESOURCES : EY_HORDE_RESOURCES, m_TeamScores[team]);
+    if (m_TeamScores[team] >= BG_EY_MAX_TEAM_SCORE)
+        EndBattleground(team == TEAM_ALLIANCE ? ALLIANCE : HORDE);
+}
+
+void BattlegroundEY::EventBotTeamLostPoint(Creature const* bot, uint32 Point)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    TeamId team = GetBotTeamId(bot->GetGUID());
+    m_TeamScores[team] -= BG_EY_FlagPoints[Point];
+    UpdateWorldState(team == TEAM_ALLIANCE ? EY_ALLIANCE_RESOURCES : EY_HORDE_RESOURCES, m_TeamScores[team]);
+}
+
+WorldSafeLocsEntry const* BattlegroundEY::GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const
+{
+    return sObjectMgr->GetClosestGraveyard(curPos, team, nullptr);
+}
+
+bool BattlegroundEY::UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool doAddHonor)
+{
+    if (!Battleground::UpdateBotScore(bot, type, value, doAddHonor))
+        return false;
+    return true;
+}
+//end npcbot
+
 void BattlegroundEY::Reset()
 {
     //call parent's class reset
@@ -405,9 +566,14 @@ void BattlegroundEY::Reset()
     m_TeamScores[TEAM_ALLIANCE] = 0;
     m_TeamScores[TEAM_HORDE] = 0;
     m_HonorScoreTics = { 0, 0 };
-    m_FlagCapturedBgObjectType = 0;
     bool isBGWeekend = sBattlegroundMgr->IsBGWeekend(GetTypeID());
     m_HonorTics = (isBGWeekend) ? BG_EY_EYWeekendHonorTicks : BG_EY_NotEYWeekendHonorTicks;
+
+    std::fill(std::begin(m_PointState), std::end(m_PointState), EY_POINT_STATE_UNCONTROLLED);
+    std::fill(std::begin(m_PointOwnedByTeam), std::end(m_PointOwnedByTeam), 0);
+    _flagState = 0;
+    for (uint8 i = 0; i < EY_POINTS_MAX; ++i)
+        m_PlayersNearPoint[i].clear();
 }
 
 void BattlegroundEY::HandleKillPlayer(Player* player, Player* killer)
@@ -434,6 +600,9 @@ void BattlegroundEY::EventTeamLostPoint(TeamId teamId, uint32 point, GameObject*
 
     UpdateWorldState(m_PointsIconStruct[point].WorldStateControlIndex, 1);
     UpdatePointsCount(teamId);
+
+    m_PointOwnedByTeam[point] = 0;
+    m_PointState[point] = EY_POINT_STATE_UNCONTROLLED;
 }
 
 void BattlegroundEY::EventTeamCapturedPoint(TeamId teamId, uint32 point, GameObject* controlZone)
@@ -451,6 +620,9 @@ void BattlegroundEY::EventTeamCapturedPoint(TeamId teamId, uint32 point, GameObj
 
     UpdateWorldState(m_PointsIconStruct[point].WorldStateControlIndex, 0);
     UpdatePointsCount(teamId);
+
+    m_PointOwnedByTeam[point] = teamId == TEAM_ALLIANCE ? ALLIANCE : HORDE;
+    m_PointState[point] = EY_POINT_UNDER_CONTROL;
 }
 
 bool BattlegroundEY::UpdatePlayerScore(Player* player, uint32 type, uint32 value, bool doAddHonor)

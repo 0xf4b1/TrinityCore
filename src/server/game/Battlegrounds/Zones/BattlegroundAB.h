@@ -121,6 +121,17 @@ enum BG_AB_BattlegroundNodes
     BG_AB_ALL_NODES_COUNT       = 7                         // all nodes (dynamic and static)
 };
 
+//npcbot
+const Position BG_AB_NodePositions[BG_AB_DYNAMIC_NODES_COUNT] =
+{
+    { 1166.0f, 1200.0f, 0.0f, 0.0f }, // Stables
+    { 980.0f, 1000.0f, 0.0f, 0.0f },  // Blacksmith
+    { 780.0f, 800.0f, 0.0f, 0.0f },   // Farm
+    { 850.0f, 1150.0f, 0.0f, 0.0f },  // Lumber Mill
+    { 1100.0f, 800.0f, 0.0f, 0.0f }   // Gold Mine
+};
+//end npcbot
+
 enum BG_AB_BroadcastTexts
 {
     BG_AB_TEXT_ALLIANCE_NEAR_VICTORY    = 10598,
@@ -273,11 +284,22 @@ class BattlegroundAB : public Battleground
         bool SetupBattleground() override;
         void Reset() override;
         void EndBattleground(Team winner) override;
+        bool UpdatePlayerScore(Player* player, uint32 type, uint32 value, bool doAddHonor = true) override;
+
         WorldSafeLocsEntry const* GetClosestGraveyard(Player* player) override;
         WorldSafeLocsEntry const* GetExploitTeleportLocation(Team team) override;
 
-        /* Scorekeeping */
-        bool UpdatePlayerScore(Player* player, uint32 type, uint32 value, bool doAddHonor = true) override;
+        //npcbot
+        WorldSafeLocsEntry const* GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const override;
+        void AddBot(Creature* bot) override;
+        bool UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool doAddHonor = true) override;
+        void HandleBotKillPlayer(Creature* killer, Player* victim) override;
+        void HandleBotKillBot(Creature* killer, Creature* victim) override;
+        void HandlePlayerKillBot(Creature* victim, Player* killer) override;
+        void RewardKillScore(TeamId teamId, uint32 amount);
+        bool IsNodeOccupied(uint8 node, TeamId team) const;
+        bool IsNodeContested(uint8 node, TeamId team) const;
+        //end npcbot
 
         Team GetPrematureWinner() override;
 

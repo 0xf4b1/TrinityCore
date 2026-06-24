@@ -300,9 +300,9 @@ enum UnitState : uint32
 TC_GAME_API extern float baseMoveSpeed[MAX_MOVE_TYPE];
 TC_GAME_API extern float playerBaseMoveSpeed[MAX_MOVE_TYPE];
 
-enum CombatRating
+enum CombatRating : uint8
 {
-    CR_WEAPON_SKILL                     = 0,
+    CR_WEAPON_SKILL             = 0,
     CR_DEFENSE_SKILL                    = 1,
     CR_DODGE                            = 2,
     CR_PARRY                            = 3,
@@ -794,6 +794,11 @@ class TC_GAME_API Unit : public WorldObject
         // returns the change in power
         int32 ModifyPower(Powers power, int32 val, bool withPowerUpdate = true);
 
+        //npcbot: public setters for power regen fields (needed by external AI code)
+        void SetPowerRegenFlatModifier(uint32 powerIndex, float val) { SetUpdateFieldValue(m_values.ModifyValue(&Unit::m_unitData).ModifyValue(&UF::UnitData::PowerRegenFlatModifier, powerIndex), val); }
+        void SetPowerRegenInterruptedFlatModifier(uint32 powerIndex, float val) { SetUpdateFieldValue(m_values.ModifyValue(&Unit::m_unitData).ModifyValue(&UF::UnitData::PowerRegenInterruptedFlatModifier, powerIndex), val); }
+        //end npcbot
+
         uint32 GetBaseAttackTime(WeaponAttackType att) const;
         void SetBaseAttackTime(WeaponAttackType att, uint32 val);
         void UpdateAttackTimeField(WeaponAttackType att);
@@ -1155,6 +1160,23 @@ class TC_GAME_API Unit : public WorldObject
         ObjectGuid GetCharmedGUID() const { return m_unitData->Charm; }
         Unit* GetCharmed() const { return m_charmed; }
 
+        //npcbot
+        void SetControlledByPlayer(bool set) { m_ControlledByPlayer = set; }
+        GameObject* GetFirstGameObjectById(uint32 id) const;
+        void SetCreator(Unit* creator);
+        Unit* GetCreator() const { return m_creator; }
+        Unit* m_creator = nullptr;
+
+        ObjectGuid GetComboTargetGUID() const { return m_unitData->ComboTarget; }
+
+        void SetLastSpellGoTime(TimePoint time_point) { last_spell_go_time_point = time_point; }
+        TimePoint GetLastSpellGoTime() const { return last_spell_go_time_point; }
+        TimePoint last_spell_go_time_point{};
+
+        float CalculateDefaultCoefficient(SpellInfo const* spellInfo, DamageEffectType damageType) const;
+        float CalculateSpellpowerCoefficientLevelPenalty(SpellInfo const* spellInfo) const;
+        //end npcbot
+
         bool IsControlledByPlayer() const { return m_ControlledByPlayer; }
         Player* GetControllingPlayer() const;
         ObjectGuid GetCharmerOrOwnerGUID() const override { return IsCharmed() ? GetCharmerGUID() : GetOwnerGUID(); }
@@ -1485,6 +1507,11 @@ class TC_GAME_API Unit : public WorldObject
         float GetTotalAttackPowerValue(WeaponAttackType attType) const;
         float GetWeaponDamageRange(WeaponAttackType attType, WeaponDamageRange type) const;
         void SetBaseWeaponDamage(WeaponAttackType attType, WeaponDamageRange damageRange, float value) { m_weaponDamage[attType][damageRange] = value; }
+
+        //npcbot: public setters for damage update fields (needed for illusion cloning)
+        void SetMinDamage(float val) { SetUpdateFieldValue(m_values.ModifyValue(&Unit::m_unitData).ModifyValue(&UF::UnitData::MinDamage), val); }
+        void SetMaxDamage(float val) { SetUpdateFieldValue(m_values.ModifyValue(&Unit::m_unitData).ModifyValue(&UF::UnitData::MaxDamage), val); }
+        //end npcbot
         virtual void CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, bool addTotalPct, float& minDamage, float& maxDamage) const = 0;
         uint32 CalculateDamage(WeaponAttackType attType, bool normalized, bool addTotalPct) const;
         float GetAPMultiplier(WeaponAttackType attType, bool normalized) const;
@@ -1705,6 +1732,9 @@ class TC_GAME_API Unit : public WorldObject
 
         void OutDebugInfo() const;
         virtual bool IsLoading() const { return false; }
+        virtual bool IsNPCBot() const { return false; }
+        virtual bool IsNPCBotOrPet() const { return false; }
+        virtual bool IsNPCBotPet() const { return false; }
         bool IsDuringRemoveFromWorld() const {return m_duringRemoveFromWorld;}
 
         Pet* ToPet() { if (IsPet()) return reinterpret_cast<Pet*>(this); else return nullptr; }
@@ -1759,9 +1789,12 @@ class TC_GAME_API Unit : public WorldObject
         }
         void ClearWorldEffects() { ClearDynamicUpdateFieldValues(m_values.ModifyValue(&Unit::m_unitData).ModifyValue(&UF::UnitData::WorldEffects)); }
 
-        std::string GetDebugInfo() const override;
+std::string GetDebugInfo() const override;
 
-        UF::UpdateField<UF::UnitData, 0, TYPEID_UNIT> m_unitData;
+        //npcbot
+        bool HasReactive(ReactiveType reactive) const { return m_reactiveTimer[reactive] > 0; }
+        void ClearReactive(ReactiveType reactive) { m_reactiveTimer[reactive] = 0; }
+        //end npcbot
 
     protected:
         explicit Unit (bool isWorldObject);
@@ -1774,6 +1807,8 @@ class TC_GAME_API Unit : public WorldObject
         void BuildValuesUpdateWithFlag(ByteBuffer* data, UF::UpdateFieldFlag flags, Player const* target) const override;
         void BuildValuesUpdateForPlayerWithMask(UpdateData* data, UF::ObjectData::Mask const& requestedObjectMask,
             UF::UnitData::Mask const& requestedUnitMask, Player const* target) const;
+
+        UF::UpdateField<UF::UnitData, 0, TYPEID_UNIT> m_unitData;
 
         struct ValuesUpdateForPlayerWithMaskSender // sender compatible with MessageDistDeliverer
         {

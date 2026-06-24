@@ -43,6 +43,13 @@
 #include "TotemPackets.h"
 #include "World.h"
 
+//npcbot
+#include "bot_ai.h"
+#include "botcommon.h"
+#include "botconfig.h"
+#include "botdatamgr.h"
+//end npcbot
+
 void WorldSession::HandleUseItemOpcode(WorldPackets::Spells::UseItem& packet)
 {
     // ignore for remote control state
@@ -452,6 +459,42 @@ void WorldSession::HandleMirrorImageDataRequest(WorldPackets::Spells::GetMirrorI
     Unit* unit = ObjectAccessor::GetUnit(*_player, guid);
     if (!unit)
         return;
+
+    //npcbot
+    if (unit->GetTypeId() == TYPEID_UNIT)
+    {
+        CreatureOutfitContainer const& outfits = sObjectMgr->GetCreatureOutfitMap();
+        CreatureOutfitContainer::const_iterator it = outfits.find(unit->GetEntry());
+        if (it != outfits.end())
+        {
+            // Outfit-based creature: send creature mirror image with its display
+            WorldPackets::Spells::MirrorImageCreatureData mirrorImageCreatureData;
+            mirrorImageCreatureData.UnitGUID = guid;
+            mirrorImageCreatureData.DisplayID = int32(unit->GetNativeDisplayId());
+            SendPacket(mirrorImageCreatureData.Write());
+            return;
+        }
+
+        //npcbot minion without a record in outfits table
+        //OR
+        //npcbot's mirror image
+        Creature const* bot = unit->ToCreature();
+        if (!bot->IsNPCBot() && unit->HasAuraType(SPELL_AURA_CLONE_CASTER))
+            if (Unit const* creator = unit->GetAuraEffectsByType(SPELL_AURA_CLONE_CASTER).front()->GetCaster())
+                if (creator->IsNPCBot())
+                    bot = creator->ToCreature();
+
+        if (bot->IsNPCBot())
+        {
+            // NPCBot: send creature mirror image with its display
+            WorldPackets::Spells::MirrorImageCreatureData mirrorImageCreatureData;
+            mirrorImageCreatureData.UnitGUID = guid;
+            mirrorImageCreatureData.DisplayID = int32(bot->GetDisplayId());
+            SendPacket(mirrorImageCreatureData.Write());
+            return;
+        }
+    }
+    //end npcbot
 
     if (!unit->HasAuraType(SPELL_AURA_CLONE_CASTER))
         return;

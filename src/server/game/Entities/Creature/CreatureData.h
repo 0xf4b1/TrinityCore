@@ -365,9 +365,12 @@ enum CreatureFlagsExtra : uint32
     CREATURE_FLAG_EXTRA_UNUSED_31            = 0x80000000,
 
     // Masks
-    CREATURE_FLAG_EXTRA_UNUSED               = (CREATURE_FLAG_EXTRA_UNUSED_22 |
-                                                CREATURE_FLAG_EXTRA_UNUSED_23 | CREATURE_FLAG_EXTRA_UNUSED_24 | CREATURE_FLAG_EXTRA_UNUSED_25 |
-                                                CREATURE_FLAG_EXTRA_UNUSED_26 | CREATURE_FLAG_EXTRA_UNUSED_27 | CREATURE_FLAG_EXTRA_UNUSED_31), // SKIP
+    //npcbot
+    CREATURE_FLAG_EXTRA_NPCBOT               = (CREATURE_FLAG_EXTRA_UNUSED_31 | CREATURE_FLAG_EXTRA_UNUSED_25 | CREATURE_FLAG_EXTRA_UNUSED_26 | CREATURE_FLAG_EXTRA_UNUSED_27),
+    CREATURE_FLAG_EXTRA_NPCBOT_PET           = (CREATURE_FLAG_EXTRA_UNUSED_31 | CREATURE_FLAG_EXTRA_UNUSED_25 | CREATURE_FLAG_EXTRA_UNUSED_27),
+    //end npcbot
+
+    CREATURE_FLAG_EXTRA_UNUSED               = (CREATURE_FLAG_EXTRA_UNUSED_22 | CREATURE_FLAG_EXTRA_UNUSED_23 | CREATURE_FLAG_EXTRA_UNUSED_24), // SKIP
 
     CREATURE_FLAG_EXTRA_DB_ALLOWED           = (0xFFFFFFFF & ~(CREATURE_FLAG_EXTRA_UNUSED | CREATURE_FLAG_EXTRA_DUNGEON_BOSS)) // SKIP
 };
@@ -572,6 +575,10 @@ struct TC_GAME_API CreatureTemplate
         // if can tame exotic then can tame any tameable
         return canTameExotic || !IsExotic(creatureDifficulty);
     }
+
+    bool IsNPCBot() const { return (flags_extra & CREATURE_FLAG_EXTRA_NPCBOT) == CREATURE_FLAG_EXTRA_NPCBOT; }
+    bool IsNPCBotPet() const { return (flags_extra & CREATURE_FLAG_EXTRA_NPCBOT_PET) == CREATURE_FLAG_EXTRA_NPCBOT_PET && !(flags_extra & CREATURE_FLAG_EXTRA_UNUSED_26); }
+    bool IsNPCBotOrPet() const { return (flags_extra & CREATURE_FLAG_EXTRA_NPCBOT_PET) == CREATURE_FLAG_EXTRA_NPCBOT_PET; }
 
     void InitializeQueryData();
     WorldPacket BuildQueryData(LocaleConstant loc, Difficulty difficulty) const;

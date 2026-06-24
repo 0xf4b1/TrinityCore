@@ -25,6 +25,11 @@
 #include "Player.h"
 #include "SpellInfo.h"
 
+//npcbot
+#include "botdatamgr.h"
+#include "botmgr.h"
+//end npcbot
+
 BattlegroundAB::BattlegroundAB(BattlegroundTemplate const* battlegroundTemplate) : Battleground(battlegroundTemplate)
 {
     m_IsInformedNearVictory = false;
@@ -43,6 +48,16 @@ BattlegroundAB::BattlegroundAB(BattlegroundTemplate const* battlegroundTemplate)
 }
 
 BattlegroundAB::~BattlegroundAB() { }
+
+//npcbot
+void BattlegroundAB::AddBot(Creature* bot)
+{
+    bool const isInBattleground = IsPlayerInBattleground(bot->GetGUID());
+    Battleground::AddBot(bot);
+    if (!isInBattleground)
+        BotScores[bot->GetGUID()] = new BattlegroundABScore(bot->GetGUID(), GetBotTeam(bot->GetGUID()));
+}
+//end npcbot
 
 void BattlegroundAB::PostUpdateImpl(uint32 diff)
 {
@@ -509,6 +524,117 @@ WorldSafeLocsEntry const* BattlegroundAB::GetExploitTeleportLocation(Team team)
     return sObjectMgr->GetWorldSafeLoc(team == ALLIANCE ? AB_EXPLOIT_TELEPORT_LOCATION_ALLIANCE : AB_EXPLOIT_TELEPORT_LOCATION_HORDE);
 }
 
+//npcbot
+WorldSafeLocsEntry const* BattlegroundAB::GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const
+{
+    TeamId teamIndex = GetTeamIndexByTeamId(Team(team));
+
+    std::vector<uint8> nodes;
+    for (uint8 i = 0; i < BG_AB_DYNAMIC_NODES_COUNT; ++i)
+        if (IsNodeOccupied(i, teamIndex))
+            nodes.push_back(i);
+
+    WorldSafeLocsEntry const* good_entry = nullptr;
+    if (!nodes.empty())
+    {
+        float plr_x = curPos.GetPositionX();
+        float plr_y = curPos.GetPositionY();
+
+        float mindist = 999999.0f;
+        for (uint8 i = 0; i < nodes.size(); ++i)
+        {
+            WorldSafeLocsEntry const* entry = sObjectMgr->GetWorldSafeLoc(BG_AB_GraveyardIds[nodes[i]]);
+            if (!entry)
+                continue;
+            float dist = (entry->Loc.GetPositionX() - plr_x)*(entry->Loc.GetPositionX() - plr_x)+(entry->Loc.GetPositionY() - plr_y)*(entry->Loc.GetPositionY() - plr_y);
+            if (mindist > dist)
+            {
+                mindist = dist;
+                good_entry = entry;
+            }
+        }
+        nodes.clear();
+    }
+
+    if (!good_entry)
+        good_entry = sObjectMgr->GetWorldSafeLoc(BG_AB_GraveyardIds[teamIndex+5]);
+
+    return good_entry;
+}
+
+void BattlegroundAB::RewardKillScore(TeamId teamId, uint32 amount)
+{
+    m_TeamScores[teamId] += amount;
+    if (m_TeamScores[teamId] > BG_AB_MAX_TEAM_SCORE)
+        m_TeamScores[teamId] = BG_AB_MAX_TEAM_SCORE;
+    UpdateWorldState(teamId == TEAM_ALLIANCE ? BG_AB_WS_RESOURCES_ALLY : BG_AB_WS_RESOURCES_HORDE, m_TeamScores[teamId]);
+    if (m_TeamScores[teamId] >= BG_AB_MAX_TEAM_SCORE)
+        EndBattleground(teamId == TEAM_ALLIANCE ? ALLIANCE : HORDE);
+}
+
+void BattlegroundAB::HandleBotKillPlayer(Creature* killer, Player* victim)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandleBotKillPlayer(killer, victim);
+}
+
+void BattlegroundAB::HandleBotKillBot(Creature* killer, Creature* victim)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandleBotKillBot(killer, victim);
+}
+
+void BattlegroundAB::HandlePlayerKillBot(Creature* victim, Player* killer)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandlePlayerKillBot(victim, killer);
+}
+
+bool BattlegroundAB::IsNodeOccupied(uint8 node, TeamId team) const
+{
+    if (BattlegroundMap* map = const_cast<BattlegroundAB*>(this)->FindBgMap())
+    {
+        uint32 ws = 0;
+        switch (node)
+        {
+            case BG_AB_NODE_STABLES:     ws = team == TEAM_ALLIANCE ? BG_AB_WS_STABLES_ALLIANCE_CONTROL_STATE : BG_AB_WS_STABLES_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_BLACKSMITH:  ws = team == TEAM_ALLIANCE ? BG_AB_WS_BLACKSMITH_ALLIANCE_CONTROL_STATE : BG_AB_WS_BLACKSMITH_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_FARM:        ws = team == TEAM_ALLIANCE ? BG_AB_WS_FARM_ALLIANCE_CONTROL_STATE : BG_AB_WS_FARM_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_LUMBER_MILL: ws = team == TEAM_ALLIANCE ? BG_AB_WS_LUMBER_MILL_ALLIANCE_CONTROL_STATE : BG_AB_WS_LUMBER_MILL_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_GOLD_MINE:   ws = team == TEAM_ALLIANCE ? BG_AB_WS_GOLD_MINE_ALLIANCE_CONTROL_STATE : BG_AB_WS_GOLD_MINE_HORDE_CONTROL_STATE; break;
+        }
+        if (ws && map->GetWorldStateValue(ws) == 2)
+            return true;
+    }
+    return false;
+}
+
+bool BattlegroundAB::IsNodeContested(uint8 node, TeamId team) const
+{
+    if (BattlegroundMap* map = const_cast<BattlegroundAB*>(this)->FindBgMap())
+    {
+        uint32 ws = 0;
+        switch (node)
+        {
+            case BG_AB_NODE_STABLES:     ws = team == TEAM_ALLIANCE ? BG_AB_WS_STABLES_ALLIANCE_CONTROL_STATE : BG_AB_WS_STABLES_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_BLACKSMITH:  ws = team == TEAM_ALLIANCE ? BG_AB_WS_BLACKSMITH_ALLIANCE_CONTROL_STATE : BG_AB_WS_BLACKSMITH_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_FARM:        ws = team == TEAM_ALLIANCE ? BG_AB_WS_FARM_ALLIANCE_CONTROL_STATE : BG_AB_WS_FARM_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_LUMBER_MILL: ws = team == TEAM_ALLIANCE ? BG_AB_WS_LUMBER_MILL_ALLIANCE_CONTROL_STATE : BG_AB_WS_LUMBER_MILL_HORDE_CONTROL_STATE; break;
+            case BG_AB_NODE_GOLD_MINE:   ws = team == TEAM_ALLIANCE ? BG_AB_WS_GOLD_MINE_ALLIANCE_CONTROL_STATE : BG_AB_WS_GOLD_MINE_HORDE_CONTROL_STATE; break;
+        }
+        if (ws && map->GetWorldStateValue(ws) == 1)
+            return true;
+    }
+    return false;
+}
+//end npcbot
+
 bool BattlegroundAB::UpdatePlayerScore(Player* player, uint32 type, uint32 value, bool doAddHonor)
 {
     if (!Battleground::UpdatePlayerScore(player, type, value, doAddHonor))
@@ -527,3 +653,12 @@ bool BattlegroundAB::UpdatePlayerScore(Player* player, uint32 type, uint32 value
     }
     return true;
 }
+
+//npcbot
+bool BattlegroundAB::UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool doAddHonor)
+{
+    if (!Battleground::UpdateBotScore(bot, type, value, doAddHonor))
+        return false;
+    return true;
+}
+//end npcbot

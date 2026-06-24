@@ -23,6 +23,7 @@
 
 #include "ScriptMgr.h"
 #include "Containers.h"
+#include "Creature.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "Spell.h"
@@ -885,6 +886,13 @@ class spell_dk_vampiric_blood : public AuraScript
     void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
     {
         amount = GetUnitOwner()->CountPctFromMaxHealth(amount);
+        //npcbot: take bot attack power into account
+        if (Creature const* bot = GetUnitOwner()->ToCreature())
+        {
+            if (bot->IsNPCBot())
+                amount += int32(2 * bot->GetTotalAttackPowerValue(BASE_ATTACK));
+        }
+        //end npcbot
     }
 
     void Register() override

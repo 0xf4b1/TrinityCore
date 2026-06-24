@@ -42,6 +42,10 @@
 #include "SpellMgr.h"
 #include "SpellScript.h"
 
+//npcbot
+#include "botmgr.h"
+//end npcbot
+
 enum GenericData
 {
     SPELL_ARCANITE_DRAGONLING           = 19804,
@@ -1934,6 +1938,11 @@ class spell_item_dimensional_ripper_everlook : public SpellScript
 
     bool Load() override
     {
+        //npcbot
+        if (GetCaster()->IsNPCBot())
+            return true;
+        //end npcbot
+
         return GetCaster()->GetTypeId() == TYPEID_PLAYER;
     }
 
@@ -3491,6 +3500,14 @@ class spell_item_death_choice : public AuraScript
         float str = caster->GetStat(STAT_STRENGTH);
         float agi = caster->GetStat(STAT_AGILITY);
 
+        //npcbot: try get stats
+        if (caster->IsNPCBot())
+        {
+            str = BotMgr::GetBotStat(caster->ToCreature(), BOT_STAT_MOD_STRENGTH);
+            agi = BotMgr::GetBotStat(caster->ToCreature(), BOT_STAT_MOD_AGILITY);
+        }
+        //end npcbot
+
         switch (aurEff->GetId())
         {
             case SPELL_DEATH_CHOICE_NORMAL_AURA:
@@ -3632,7 +3649,17 @@ class spell_item_darkmoon_card_greatness : public AuraScript
         float str = caster->GetStat(STAT_STRENGTH);
         float agi = caster->GetStat(STAT_AGILITY);
         float intl = caster->GetStat(STAT_INTELLECT);
-        float vers = 0.0f; // caster->GetStat(STAT_VERSATILITY);
+        float spi = caster->GetStat(STAT_SPIRIT);
+        //npcbot: try get stats
+        if (caster->IsNPCBot())
+        {
+            str = BotMgr::GetBotStat(caster->ToCreature(), BOT_STAT_MOD_STRENGTH);
+            agi = BotMgr::GetBotStat(caster->ToCreature(), BOT_STAT_MOD_AGILITY);
+            intl = BotMgr::GetBotStat(caster->ToCreature(), BOT_STAT_MOD_INTELLECT);
+            spi = BotMgr::GetBotStat(caster->ToCreature(), BOT_STAT_MOD_SPIRIT);
+        }
+        //end npcbot
+
         float stat = 0.0f;
 
         uint32 spellTrigger = SPELL_DARKMOON_CARD_STRENGTH;
@@ -3653,12 +3680,6 @@ class spell_item_darkmoon_card_greatness : public AuraScript
         {
             spellTrigger = SPELL_DARKMOON_CARD_INTELLECT;
             stat = intl;
-        }
-
-        if (vers > stat)
-        {
-            spellTrigger = SPELL_DARKMOON_CARD_VERSATILITY;
-            stat = vers;
         }
 
         caster->CastSpell(caster, spellTrigger, aurEff);

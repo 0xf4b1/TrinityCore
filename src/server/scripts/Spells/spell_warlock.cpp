@@ -210,6 +210,10 @@ class spell_warl_create_healthstone : public SpellScript
 
     bool Load() override
     {
+        //npcbot
+        if (GetCaster()->IsNPCBot())
+            return true;
+        //end npcbot
         return GetCaster()->GetTypeId() == TYPEID_PLAYER;
     }
 

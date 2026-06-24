@@ -38,6 +38,11 @@
 #include "Vehicle.h"
 #include <G3D/g3dmath.h>
 
+//npcbot
+#include "botmgr.h"
+#include "botspell.h"
+//end npcbot
+
 uint32 GetTargetFlagMask(SpellTargetObjectTypes objType)
 {
     switch (objType)
@@ -548,10 +553,38 @@ int32 SpellEffectInfo::CalcValue(WorldObject const* caster /*= nullptr*/, int32 
     // random damage
     if (casterUnit)
     {
+        //npcbot: Life Burst heal tempfix 2013
+        float pointsPerComboPoint = PointsPerResource;
+        if (_spellInfo->Id == 57143 && EffectIndex == EFFECT_1)
+        {
+            basePoints = 2500;
+            value = float(basePoints);
+            pointsPerComboPoint = 2500.f;
+        }
+        //npcbot: bonus amount from combo points and specific mods
+        if (casterUnit->IsNPCBot())
+        {
+            if (uint8 comboPoints = casterUnit->ToCreature()->GetCreatureComboPoints())
+                value += pointsPerComboPoint * comboPoints;
+        }
+        //npcbot: bonus amount from combo points (vehicle)
+        else if (casterUnit->IsVehicle() && casterUnit->GetTypeId() == TYPEID_UNIT && casterUnit->GetCharmerGUID().IsCreature() &&
+            PointsPerResource)
+        {
+            Unit const* bot = casterUnit->GetCharmer();
+            if (bot && bot->IsNPCBot())
+                if (uint8 comboPoints = bot->ToCreature()->GetCreatureComboPoints())
+                    value += pointsPerComboPoint * comboPoints;
+        }
+        //npcbot: bonus amount from combo points
+        else if (uint8 comboPoints = casterUnit->ToCreature()->GetCreatureComboPoints())
+            value += pointsPerComboPoint * comboPoints;
+        /*
         // bonus amount from combo points
         if (comboDamage)
             if (int32 comboPoints = casterUnit->GetPower(POWER_COMBO_POINTS))
                 value += comboDamage * comboPoints;
+        */
     }
 
     if (caster)
@@ -626,6 +659,12 @@ float SpellEffectInfo::CalcValueMultiplier(WorldObject* caster, Spell* spell /*=
     float multiplier = Amplitude;
     if (Player* modOwner = (caster ? caster->GetSpellModOwner() : nullptr))
         modOwner->ApplySpellMod(_spellInfo, SpellModOp::Amplitude, multiplier, spell);
+
+    //npcbot - apply bot spell effect value mult mods
+    if (caster && caster->IsNPCBot())
+        BotMgr::ApplyBotEffectValueMultiplierMods(caster->ToCreature(), _spellInfo, EffectIndex, multiplier);
+    //end npcbot
+
     return multiplier;
 }
 
@@ -686,6 +725,11 @@ float SpellEffectInfo::CalcRadius(WorldObject* caster /*= nullptr*/, SpellTarget
 
         if (Player* modOwner = caster->GetSpellModOwner())
             modOwner->ApplySpellMod(_spellInfo, SpellModOp::Radius, radius, spell);
+
+        //npcbot - apply bot spell radius mods
+        if (caster->GetTypeId() == TYPEID_UNIT && caster->ToCreature()->IsNPCBotOrPet())
+            caster->ToCreature()->ApplyCreatureSpellRadiusMods(_spellInfo, radius);
+        //end npcbot
     }
 
     return radius;
@@ -1353,9 +1397,124 @@ SpellInfo::SpellInfo(SpellNameEntry const* spellName, ::Difficulty difficulty, s
     _effects.shrink_to_fit();
 }
 
+SpellInfo::SpellInfo(SpellInfo const& other)
+    : Id(other.Id),
+      Difficulty(other.Difficulty),
+      CategoryId(other.CategoryId),
+      Dispel(other.Dispel),
+      Mechanic(other.Mechanic),
+      Attributes(other.Attributes),
+      AttributesEx(other.AttributesEx),
+      AttributesEx2(other.AttributesEx2),
+      AttributesEx3(other.AttributesEx3),
+      AttributesEx4(other.AttributesEx4),
+      AttributesEx5(other.AttributesEx5),
+      AttributesEx6(other.AttributesEx6),
+      AttributesEx7(other.AttributesEx7),
+      AttributesEx8(other.AttributesEx8),
+      AttributesEx9(other.AttributesEx9),
+      AttributesEx10(other.AttributesEx10),
+      AttributesEx11(other.AttributesEx11),
+      AttributesEx12(other.AttributesEx12),
+      AttributesEx13(other.AttributesEx13),
+      AttributesEx14(other.AttributesEx14),
+      AttributesCu(other.AttributesCu),
+      NegativeEffects(other.NegativeEffects),
+      Stances(other.Stances),
+      StancesNot(other.StancesNot),
+      Targets(other.Targets),
+      TargetCreatureType(other.TargetCreatureType),
+      RequiresSpellFocus(other.RequiresSpellFocus),
+      FacingCasterFlags(other.FacingCasterFlags),
+      CasterAuraState(other.CasterAuraState),
+      TargetAuraState(other.TargetAuraState),
+      ExcludeCasterAuraState(other.ExcludeCasterAuraState),
+      ExcludeTargetAuraState(other.ExcludeTargetAuraState),
+      CasterAuraSpell(other.CasterAuraSpell),
+      TargetAuraSpell(other.TargetAuraSpell),
+      ExcludeCasterAuraSpell(other.ExcludeCasterAuraSpell),
+      ExcludeTargetAuraSpell(other.ExcludeTargetAuraSpell),
+      CasterAuraType(other.CasterAuraType),
+      TargetAuraType(other.TargetAuraType),
+      ExcludeCasterAuraType(other.ExcludeCasterAuraType),
+      ExcludeTargetAuraType(other.ExcludeTargetAuraType),
+      CastTimeEntry(other.CastTimeEntry),
+      RecoveryTime(other.RecoveryTime),
+      CategoryRecoveryTime(other.CategoryRecoveryTime),
+      StartRecoveryCategory(other.StartRecoveryCategory),
+      StartRecoveryTime(other.StartRecoveryTime),
+      CooldownAuraSpellId(other.CooldownAuraSpellId),
+      InterruptFlags(other.InterruptFlags),
+      AuraInterruptFlags(other.AuraInterruptFlags),
+      AuraInterruptFlags2(other.AuraInterruptFlags2),
+      ChannelInterruptFlags(other.ChannelInterruptFlags),
+      ChannelInterruptFlags2(other.ChannelInterruptFlags2),
+      ProcFlags(other.ProcFlags),
+      ProcChance(other.ProcChance),
+      ProcCharges(other.ProcCharges),
+      ProcCooldown(other.ProcCooldown),
+      ProcBasePPM(other.ProcBasePPM),
+      ProcPPMMods(other.ProcPPMMods),
+      MaxLevel(other.MaxLevel),
+      BaseLevel(other.BaseLevel),
+      SpellLevel(other.SpellLevel),
+      DurationEntry(other.DurationEntry),
+      PowerCosts(other.PowerCosts),
+      RangeEntry(other.RangeEntry),
+      Speed(other.Speed),
+      LaunchDelay(other.LaunchDelay),
+      StackAmount(other.StackAmount),
+      Totem(other.Totem),
+      TotemCategory(other.TotemCategory),
+      Reagent(other.Reagent),
+      ReagentCount(other.ReagentCount),
+      ReagentsCurrency(other.ReagentsCurrency),
+      EquippedItemClass(other.EquippedItemClass),
+      EquippedItemSubClassMask(other.EquippedItemSubClassMask),
+      EquippedItemInventoryTypeMask(other.EquippedItemInventoryTypeMask),
+      IconFileDataId(other.IconFileDataId),
+      ActiveIconFileDataId(other.ActiveIconFileDataId),
+      ContentTuningId(other.ContentTuningId),
+      ShowFutureSpellPlayerConditionID(other.ShowFutureSpellPlayerConditionID),
+      SpellName(other.SpellName),
+      ConeAngle(other.ConeAngle),
+      Width(other.Width),
+      MaxTargetLevel(other.MaxTargetLevel),
+      MaxAffectedTargets(other.MaxAffectedTargets),
+      SpellFamilyName(other.SpellFamilyName),
+      SpellFamilyFlags(other.SpellFamilyFlags),
+      DmgClass(other.DmgClass),
+      PreventionType(other.PreventionType),
+      RequiredAreasID(other.RequiredAreasID),
+      SchoolMask(other.SchoolMask),
+      ChargeCategoryId(other.ChargeCategoryId),
+      Labels(other.Labels),
+      Scaling(other.Scaling),
+      ExplicitTargetMask(other.ExplicitTargetMask),
+      ChainEntry(other.ChainEntry),
+      SqrtDamageAndHealingDiminishing(other.SqrtDamageAndHealingDiminishing),
+      _effects(other._effects),
+      _visuals(other._visuals),
+      _spellSpecific(other._spellSpecific),
+      _auraState(other._auraState),
+      _diminishInfo(other._diminishInfo),
+      _allowedMechanicMask(other._allowedMechanicMask)
+{
+    for (size_t i = 0; i < _effects.size(); ++i)
+    {
+        _effects[i]._spellInfo = this;
+    }
+}
+
 SpellInfo::~SpellInfo()
 {
     _UnloadImplicitTargetConditionLists();
+}
+
+SpellInfo const* SpellInfo::TryGetSpellInfoOverride(WorldObject const* caster) const
+{
+    SpellInfo const* spellInfoOverride = (caster && caster->IsNPCBotOrPet()) ? GetBotSpellInfoOverride(Id) : nullptr;
+    return spellInfoOverride ? spellInfoOverride : this;
 }
 
 uint32 SpellInfo::GetCategory() const
@@ -2247,6 +2406,9 @@ SpellCastResult SpellInfo::CheckTarget(WorldObject const* caster, WorldObject co
     if (!unitTarget->IsPlayer())
     {
         if (HasAttribute(SPELL_ATTR3_ONLY_ON_PLAYER))
+            //npcbot: allow to target bots
+            if (!unitTarget->IsNPCBot())
+            //end npcbot
             return SPELL_FAILED_TARGET_NOT_PLAYER;
 
         if (HasAttribute(SPELL_ATTR5_NOT_ON_PLAYER_CONTROLLED_NPC) && unitTarget->IsControlledByPlayer())
@@ -2359,6 +2521,13 @@ SpellCastResult SpellInfo::CheckExplicitTarget(WorldObject const* caster, WorldO
                     return SPELL_CAST_OK;
             return SPELL_FAILED_BAD_TARGETS;
         }
+        //npcbot
+        else if ((neededTargets & TARGET_FLAG_CORPSE_ALLY) && unitTarget->IsNPCBot())
+        {
+            if (!caster->IsValidAssistTarget(unitTarget, this))
+                return SPELL_FAILED_BAD_TARGETS;
+        }
+        //end npcbot
     }
     return SPELL_CAST_OK;
 }

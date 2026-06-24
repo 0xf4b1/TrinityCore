@@ -97,6 +97,10 @@ enum InventoryType : uint8;
 enum ItemClass : uint8;
 enum LootError : uint8;
 enum LootType : uint8;
+
+// NpcBot mod
+class BotMgr;
+// end NpcBot mod
 enum PlayerRestState : uint8;
 enum class PlayerCreateMode : int8;
 enum RestTypes : uint8;
@@ -2501,6 +2505,13 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         bool IsUsingPvpItemLevels() const { return _usePvpItemLevels; }
 
         /*********************************************************/
+        /***                        NPCBOT SYSTEM                      ***/
+        /*****************************************************************/
+        BotMgr* _botMgr;
+        /*****************************************************************/
+        /***                      END NPCBOT SYSTEM                    ***/
+        /*****************************************************************/
+
         /***                 INSTANCE SYSTEM                   ***/
         /*********************************************************/
 
@@ -2783,6 +2794,18 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         void UpdateWarModeAuras();
 
         std::string GetDebugInfo() const override;
+
+        /*****************************************************************/
+        /***                        NPCBOT SYSTEM                      ***/
+        /*****************************************************************/
+        BotMgr* GetBotMgr() const { return _botMgr; }
+        bool HaveBot() const;
+        uint8 GetNpcBotsCount() const;
+        void RemoveAllBots(uint8 removetype = 0);
+        void UpdatePhaseForBots();
+        /*****************************************************************/
+        /***                      END NPCBOT SYSTEM                    ***/
+        /*****************************************************************/
 
         UF::UpdateField<UF::PlayerData, 0, TYPEID_PLAYER> m_playerData;
         UF::UpdateField<UF::ActivePlayerData, 0, TYPEID_ACTIVE_PLAYER> m_activePlayerData;

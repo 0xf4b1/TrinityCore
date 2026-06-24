@@ -25,6 +25,7 @@
 #include "ZoneScript.h"
 #include <deque>
 #include <map>
+#include <unordered_map>
 #include <vector>
 
 class BattlegroundMap;
@@ -173,6 +174,13 @@ struct BattlegroundPlayer
     bool Mercenary;
     BattlegroundQueueTypeId queueTypeId;
 };
+
+//npcbot
+struct BattlegroundBot
+{
+    uint32 Team;
+};
+//end npcbot
 
 struct BattlegroundObjectInfo
 {
@@ -328,6 +336,10 @@ class TC_GAME_API Battleground : public ZoneScript
         bool isRated() const        { return m_IsRated; }
 
         typedef std::map<ObjectGuid, BattlegroundPlayer> BattlegroundPlayerMap;
+        //npcbot
+        typedef std::map<ObjectGuid, BattlegroundBot> BattlegroundBotMap;
+        [[nodiscard]] BattlegroundBotMap const& GetBots() const { return m_Bots; }
+        //end npcbot
         BattlegroundPlayerMap const& GetPlayers() const { return m_Players; }
         uint32 GetPlayersSize() const { return uint32(m_Players.size()); }
 
@@ -409,6 +421,32 @@ class TC_GAME_API Battleground : public ZoneScript
         virtual void HandleKillPlayer(Player* player, Player* killer);
         virtual void HandleKillUnit(Creature* /*creature*/, Unit* /*killer*/) { }
 
+        //npcbot
+        uint32 GetBotScoresSize() const { return uint32(BotScores.size()); }
+        void RemoveBotFromResurrectQueue(ObjectGuid guid);
+        void AddPlayerToResurrectQueue(ObjectGuid spiritGuid, ObjectGuid botGuid);
+        std::unordered_map<ObjectGuid, std::vector<ObjectGuid>>& GetBotResurrectQueue() { return m_BotResurrectQueue; }
+        uint32 GetBotTeam(ObjectGuid guid) const;
+        TeamId GetBotTeamId(ObjectGuid guid) const;
+        TeamId GetOtherTeamId(TeamId teamId) const;
+        void AddOrSetBotToCorrectBgGroup(Creature* bot, uint32 team);
+        void RewardXPAtKill(Player* killer, Creature* victim);
+        void RewardXPAtKill(Creature* killer, Player* victim);
+        void RewardXPAtKill(Creature* killer, Creature* victim);
+        virtual void AddBot(Creature* bot);
+        virtual void RemoveBotAtLeave(ObjectGuid guid);
+        virtual WorldSafeLocsEntry const* GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const;
+        virtual bool UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool doAddHonor = true);
+        virtual void RemoveBot(ObjectGuid /*guid*/) {}
+        virtual void HandleBotKillPlayer(Creature* killer, Player* victim);
+        virtual void HandleBotKillBot(Creature* killer, Creature* victim);
+        virtual void HandlePlayerKillBot(Creature* victim, Player* killer);
+        virtual void HandleBotKillUnit(Creature* /*killer*/, Creature* /*victim*/) { }
+        virtual void EventBotDroppedFlag(Creature* /*bot*/) { }
+        virtual void EventBotClickedOnFlag(Creature* /*bot*/, GameObject* /*target_obj*/) { }
+        virtual void HandleBotAreaTrigger(Creature* /*bot*/, uint32 /*trigger*/) { }
+        //end npcbot
+
         // Battleground events
         virtual void EventPlayerDroppedFlag(Player* /*player*/) { }
         virtual void EventPlayerClickedOnFlag(Player* /*player*/, GameObject* /*target_obj*/) { }
@@ -426,6 +464,7 @@ class TC_GAME_API Battleground : public ZoneScript
         void TeleportPlayerToExploitLocation(Player* player);
 
         virtual void AddPlayer(Player* player, BattlegroundQueueTypeId queueId);                // must be implemented in BG subclass
+
 
         void AddOrSetPlayerToCorrectBgGroup(Player* player, Team team);
 
@@ -537,11 +576,17 @@ class TC_GAME_API Battleground : public ZoneScript
 
         // Scorekeeping
         BattlegroundScoreMap PlayerScores;                // Player scores
+        //npcbot
+        BattlegroundScoreMap BotScores;
+        //end npcbot
         // must be implemented in BG subclass
         virtual void RemovePlayer(Player* /*player*/, ObjectGuid /*guid*/, uint32 /*team*/) { }
 
         // Player lists, those need to be accessible by inherited classes
         BattlegroundPlayerMap m_Players;
+        //npcbot
+        BattlegroundBotMap m_Bots;
+        //end npcbot
 
         // these are important variables used for starting messages
         uint8 m_Events;
@@ -600,5 +645,8 @@ class TC_GAME_API Battleground : public ZoneScript
         PVPDifficultyEntry const* _pvpDifficultyEntry;
 
         std::vector<WorldPackets::Battleground::BattlegroundPlayerPosition> _playerPositions;
+
+        // npcbot resurrect queue
+        std::unordered_map<ObjectGuid, std::vector<ObjectGuid>> m_BotResurrectQueue;
 };
 #endif

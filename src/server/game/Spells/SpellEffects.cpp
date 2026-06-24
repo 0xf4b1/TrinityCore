@@ -61,6 +61,7 @@
 #include "PhasingHandler.h"
 #include "Player.h"
 #include "ReputationMgr.h"
+#include "botmgr.h"
 #include "RestMgr.h"
 #include "SceneObject.h"
 #include "ScriptMgr.h"
@@ -531,6 +532,14 @@ void Spell::EffectSchoolDMG()
             }
             case SPELLFAMILY_DRUID:
             {
+                if (unitCaster->IsNPCBot() && (m_spellInfo->SpellFamilyFlags[0] & 0x800000) && m_spellInfo->GetSpellVisual() == 6587)
+                {
+                    float ap = unitCaster->GetTotalAttackPowerValue(BASE_ATTACK);
+                    float multiple = ap / 410 + effectInfo->ChainAmplitude;
+                    int32 energy = -(unitCaster->ModifyPower(POWER_ENERGY, -30));
+                    damage += int32(energy * multiple);
+                    damage += int32(CalculatePct(unitCaster->ToCreature()->GetCreatureComboPoints() * ap, 7));
+                }
                 break;
             }
             case SPELLFAMILY_DEATHKNIGHT:
@@ -1557,6 +1566,48 @@ void Spell::EffectOpenLock()
 {
     if (effectHandleMode != SPELL_EFFECT_HANDLE_HIT_TARGET)
         return;
+
+    //npcbot
+    if (m_caster->IsNPCBot() && gameObjTarget)
+    {
+        GameObjectTemplate const* botGoInfo = gameObjTarget->GetGOInfo();
+        Creature* bot = m_caster->ToCreature();
+
+        if (botGoInfo->GetNoDamageImmune() && bot->HasUnitFlag(UNIT_FLAG_IMMUNE))
+            return;
+
+        // Arathi Basin banner opening. /// @todo Verify correctness of this check
+        if ((botGoInfo->type == GAMEOBJECT_TYPE_BUTTON && botGoInfo->button.noDamageImmune) || //
+            (botGoInfo->type == GAMEOBJECT_TYPE_GOOBER && !botGoInfo->goober.requireLOS))
+        {
+            //CanUseBattlegroundObject() already called in CheckCast()
+            // in battleground check
+            if (Battleground* bg = bot->GetBotBG())
+            {
+                bg->EventBotClickedOnFlag(bot, gameObjTarget);
+                return;
+            }
+        }
+        else if (botGoInfo->type == GAMEOBJECT_TYPE_FLAGSTAND)
+        {
+            //CanUseBattlegroundObject() already called in CheckCast()
+            // in battleground check
+            if (Battleground* bg = bot->GetBotBG())
+            {
+                if (bg->GetTypeID() == BATTLEGROUND_EY)
+                    bg->EventBotClickedOnFlag(bot, gameObjTarget);
+                return;
+            }
+        }
+        else if (botGoInfo->type == GAMEOBJECT_TYPE_TRAP)
+        {
+            gameObjTarget->SetLootState(GO_ACTIVATED);
+            return;
+        }
+
+        return;
+    }
+    //end npcbot
 
     if (m_caster->GetTypeId() != TYPEID_PLAYER)
     {
@@ -3150,6 +3201,10 @@ void Spell::EffectSanctuary()
         // stop all pve combat for players outside dungeons, suppress pvp combat
         unitTarget->CombatStop(false, false);
     }
+    //npcbot
+    else if (unitTarget->IsNPCBotOrPet() && !unitTarget->GetMap()->IsDungeon())
+        unitTarget->CombatStop(false, false);
+    //end npcbot
     else
     {
         // in dungeons (or for nonplayers), reset this unit on all enemies' threat lists
@@ -4606,7 +4661,30 @@ void Spell::EffectSpiritHeal()
 {
     Unit* caster = GetCaster()->ToUnit();
     if (effectHandleMode == SPELL_EFFECT_HANDLE_HIT)
+    {
         caster->CastSpell(nullptr, SPELL_RESURRECTION_VISUAL, true);
+        if (caster->GetMap()->IsBattlegroundOrArena())
+        {
+            if (Battleground* bg = caster->GetMap()->ToBattlegroundMap()->GetBG())
+            {
+                auto& queue = bg->GetBotResurrectQueue();
+                auto qItr = queue.find(caster->GetGUID());
+                if (qItr != queue.end())
+                {
+                    std::vector<ObjectGuid> botGuids = qItr->second;
+                    queue.erase(qItr);
+
+                    for (ObjectGuid const& botGuid : botGuids)
+                    {
+                        if (Creature* bot = caster->GetMap()->GetCreature(botGuid))
+                        {
+                            BotMgr::ReviveBot(bot);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     if (effectHandleMode != SPELL_EFFECT_HANDLE_HIT_TARGET)
         return;

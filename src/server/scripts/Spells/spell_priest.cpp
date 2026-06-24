@@ -1516,9 +1516,22 @@ public:
         return ValidateSpellInfo({ _damageSpellId, _healingSpellId });
     }
 
+    bool Load() override
+    {
+        //npcbot
+        if (GetCaster() && GetCaster()->IsNPCBot())
+            return true;
+        //end npcbot
+        return GetCaster()->GetTypeId() == TYPEID_PLAYER;
+    }
+
     SpellCastResult CheckCast()
     {
-        Unit* caster = GetCaster();
+        //npcbot: check for player makes no sense
+        if (!GetCaster()->ToPlayer() && GetCaster()->IsNPCBot())
+            return SPELL_CAST_OK;
+        //end npcbot
+        Player* caster = GetCaster()->ToPlayer();
 
         if (Unit* target = GetExplTargetUnit())
         {

@@ -32,6 +32,13 @@
 #include "SharedDefines.h"
 #include "WorldSession.h"
 
+//npcbot
+#include "botconfig.h"
+#include "botdatamgr.h"
+#include "botmgr.h"
+#include "Creature.h"
+//end npcbot
+
 namespace lfg
 {
 
@@ -106,12 +113,22 @@ void LFGPlayerScript::OnMapChanged(Player* player)
     {
         Group* group = player->GetGroup();
         if (group && group->GetMembersCount() == 1)
+        //npcbot
+        if (!player->GetSession()->PlayerLoading())
+        //end npcbot
         {
             sLFGMgr->LeaveLfg(group->GetGUID());
             group->Disband();
             TC_LOG_DEBUG("lfg", "LFGPlayerScript::OnMapChanged, Player {}({}) is last in the lfggroup so we disband the group.",
                 player->GetName(), player->GetGUID().ToString());
         }
+
+        //npcbot
+        if (group && group->isLFGGroup())
+            if (sLFGMgr->GetState(group->GetGUID()) >= LFG_STATE_FINISHED_DUNGEON)
+                player->GetBotMgr()->RemoveAllSummonedBots();
+        //end npcbot
+
         player->RemoveAurasDueToSpell(LFG_SPELL_LUCK_OF_THE_DRAW);
     }
 }

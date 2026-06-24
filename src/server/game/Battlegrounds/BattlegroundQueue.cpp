@@ -30,6 +30,14 @@
 #include "Player.h"
 #include "World.h"
 
+//npcbot
+//non-PCH
+#include "Creature.h"
+#include "botconfig.h"
+#include "botdatamgr.h"
+#include "botmgr.h"
+//end npcbot
+
 /*********************************************************/
 /***            BATTLEGROUND QUEUE SYSTEM              ***/
 /*********************************************************/
@@ -180,6 +188,22 @@ GroupQueueInfo* BattlegroundQueue::AddGroup(Player const* leader, Group const* g
             // add the pinfo to ginfo's list
             ginfo->Players[member->GetGUID()]  = &pl_info;
         }
+
+        //npcbot: queue bots (bg only)
+        if (!arenateamid)
+        {
+            for (GroupBotReference const* itr = group->GetFirstBotMember(); itr != nullptr; itr = itr->next())
+            {
+                Creature const* bot = itr->GetSource();
+                if (!bot)
+                    continue;
+                PlayerQueueInfo& pl_info = m_QueuedPlayers[bot->GetGUID()];
+                pl_info.LastOnlineTime   = lastOnlineTime;
+                pl_info.GroupInfo        = ginfo;
+                ginfo->Players[bot->GetGUID()] = &pl_info;
+            }
+        }
+        //end npcbot
     }
     else
     {
@@ -230,6 +254,83 @@ GroupQueueInfo* BattlegroundQueue::AddGroup(Player const* leader, Group const* g
 
     return ginfo;
 }
+
+GroupQueueInfo* BattlegroundQueue::AddBotAsGroup(ObjectGuid guid, Team team, PVPDifficultyEntry const* bracketEntry, bool isPremade, uint32 ArenaRating, uint32 MatchmakerRating, uint32 ArenaTeamId)
+{
+    ASSERT(guid.IsCreature());
+
+    BattlegroundBracketId bracketId = bracketEntry->GetBracketId();
+
+    // create new ginfo
+    GroupQueueInfo* ginfo            = new GroupQueueInfo;
+    ginfo->ArenaTeamId               = ArenaTeamId;
+    ginfo->IsInvitedToBGInstanceGUID = 0;
+    ginfo->JoinTime                  = GameTime::GetGameTimeMS();
+    ginfo->RemoveInviteTime          = 0;
+    ginfo->Team                      = team;
+    ginfo->ArenaTeamRating           = ArenaRating;
+    ginfo->ArenaMatchmakerRating     = MatchmakerRating;
+    ginfo->OpponentsTeamRating       = 0;
+    ginfo->OpponentsMatchmakerRating = 0;
+
+    ginfo->Players.clear();
+
+    //compute index (if group is premade or joined a rated match) to queues
+    uint32 index = 0;
+    if (!m_queueId.Rated && !isPremade)
+        index += PVP_TEAMS_COUNT;
+    if (ginfo->Team == HORDE)
+        index++;
+
+    TC_LOG_DEBUG("npcbots", "Adding NPCBot {} to BattlegroundQueue bgTypeId : {}, bracket_id : {}, index : {}", guid.GetEntry(), m_queueId.BattlemasterListId, bracketId, index);
+
+    uint32 lastOnlineTime = GameTime::GetGameTimeMS();
+
+    //announce world (this don't need mutex)
+    if (m_queueId.Rated && sWorld->getBoolConfig(CONFIG_ARENA_QUEUE_ANNOUNCER_ENABLE))
+    {
+        ArenaTeam* team = sArenaTeamMgr->GetArenaTeamById(ArenaTeamId);
+        if (team)
+            sWorld->SendWorldText(LANG_ARENA_QUEUE_ANNOUNCE_WORLD_JOIN, team->GetName().c_str(), m_queueId.TeamSize, m_queueId.TeamSize, ginfo->ArenaTeamRating);
+    }
+
+    PlayerQueueInfo& pl_info = m_QueuedPlayers[guid];
+    pl_info.LastOnlineTime   = lastOnlineTime;
+    pl_info.GroupInfo        = ginfo;
+    ginfo->Players[guid]     = &pl_info;
+
+    m_QueuedGroups[bracketId][index].push_back(ginfo);
+
+    //announce to world, this code needs mutex
+    if (!m_queueId.Rated && !isPremade && sWorld->getBoolConfig(CONFIG_BATTLEGROUND_QUEUE_ANNOUNCER_ENABLE))
+    {
+        if (BattlegroundTemplate const* bg = sBattlegroundMgr->GetBattlegroundTemplateByTypeId(BattlegroundTypeId(m_queueId.BattlemasterListId)))
+        {
+            uint32 MinPlayers = bg->GetMinPlayersPerTeam();
+            uint32 qHorde = 0;
+            uint32 qAlliance = 0;
+            uint32 q_min_level = bracketEntry->MinLevel;
+            uint32 q_max_level = bracketEntry->MaxLevel;
+            GroupsQueueType::const_iterator itr;
+            for (itr = m_QueuedGroups[bracketId][BG_QUEUE_NORMAL_ALLIANCE].begin(); itr != m_QueuedGroups[bracketId][BG_QUEUE_NORMAL_ALLIANCE].end(); ++itr)
+                if (!(*itr)->IsInvitedToBGInstanceGUID)
+                    qAlliance += (*itr)->Players.size();
+            for (itr = m_QueuedGroups[bracketId][BG_QUEUE_NORMAL_HORDE].begin(); itr != m_QueuedGroups[bracketId][BG_QUEUE_NORMAL_HORDE].end(); ++itr)
+                if (!(*itr)->IsInvitedToBGInstanceGUID)
+                    qHorde += (*itr)->Players.size();
+
+            // Show queue status to player only (when joining queue)
+            if (!sWorld->getBoolConfig(CONFIG_BATTLEGROUND_QUEUE_ANNOUNCER_PLAYERONLY))
+            {
+                sWorld->SendWorldText(LANG_BG_QUEUE_ANNOUNCE_WORLD, bg->BattlemasterEntry->Name[sWorld->GetDefaultDbcLocale()], q_min_level, q_max_level,
+                    qAlliance, (MinPlayers > qAlliance) ? MinPlayers - qAlliance : (uint32)0, qHorde, (MinPlayers > qHorde) ? MinPlayers - qHorde : (uint32)0);
+            }
+        }
+    }
+
+    return ginfo;
+}
+
 
 void BattlegroundQueue::PlayerInvitedToBGUpdateAverageWaitTime(GroupQueueInfo* ginfo, BattlegroundBracketId bracket_id)
 {
@@ -371,6 +472,31 @@ void BattlegroundQueue::RemovePlayer(ObjectGuid guid, bool decreaseInvitedCount)
         }
     }
 
+    //npcbot: remove player's bots
+    if (!group->Players.empty() && guid.IsPlayer())
+    {
+        std::vector<ObjectGuid> botguids;
+        botguids.reserve(BotCfg::GetMaxNpcBots(DEFAULT_MAX_LEVEL) / 2);
+        BotDataMgr::GetNPCBotGuidsByOwner(botguids, guid);
+        for (std::vector<ObjectGuid>::const_iterator ci = botguids.begin(); ci != botguids.end() && !group->Players.empty(); ++ci)
+        {
+            auto bqpitr = m_QueuedPlayers.find(*ci);
+            if (bqpitr != m_QueuedPlayers.end())
+            {
+                auto bgpitr = group->Players.find(*ci);
+                if (bgpitr != group->Players.end())
+                    group->Players.erase(bgpitr);
+
+                if (decreaseInvitedCount && group->IsInvitedToBGInstanceGUID)
+                    if (Battleground* bg = sBattlegroundMgr->GetBattleground(group->IsInvitedToBGInstanceGUID, BattlegroundTypeId(m_queueId.BattlemasterListId)))
+                        bg->DecreaseInvitedCount(group->Team);
+
+                m_QueuedPlayers.erase(bqpitr);
+            }
+        }
+    }
+    //end npcbot
+
     // remove group queue info if needed
     if (group->Players.empty())
     {
@@ -411,6 +537,15 @@ bool BattlegroundQueue::IsPlayerInvited(ObjectGuid pl_guid, const uint32 bgInsta
         && qItr->second.GroupInfo->RemoveInviteTime == removeTime);
 }
 
+//npcbot
+bool BattlegroundQueue::IsBotInvited(ObjectGuid guid, uint32 bgInstanceGuid) const
+{
+    ASSERT(guid.IsCreature());
+    QueuedPlayersMap::const_iterator qItr = m_QueuedPlayers.find(guid);
+    return (qItr != m_QueuedPlayers.end() && qItr->second.GroupInfo->IsInvitedToBGInstanceGUID == bgInstanceGuid);
+}
+//end npcbot
+
 bool BattlegroundQueue::GetPlayerGroupInfoData(ObjectGuid guid, GroupQueueInfo* ginfo)
 {
     QueuedPlayersMap::const_iterator qItr = m_QueuedPlayers.find(guid);
@@ -449,6 +584,15 @@ bool BattlegroundQueue::InviteGroupToBG(GroupQueueInfo* ginfo, Battleground* bg,
         // loop through the players
         for (std::map<ObjectGuid, PlayerQueueInfo*>::iterator itr = ginfo->Players.begin(); itr != ginfo->Players.end(); ++itr)
         {
+            //npcbot: invite bots
+            if (itr->first.IsCreature())
+            {
+                PlayerInvitedToBGUpdateAverageWaitTime(ginfo, bracket_id);
+                BotMgr::InviteBotToBG(itr->first, ginfo, bg);
+                continue;
+            }
+            //end npcbot
+
             // get the player
             Player* player = ObjectAccessor::FindConnectedPlayer(itr->first);
             // if offline, skip him, this should not happen - player is removed from queue when he logs out

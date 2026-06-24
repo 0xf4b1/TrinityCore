@@ -37,6 +37,10 @@
 #include "SpellMgr.h"
 #include "SpellScript.h"
 
+//npcbot
+#include "Creature.h"
+//end npcbot
+
 enum PaladinSpells
 {
     SPELL_PALADIN_ARDENT_DEFENDER_HEAL           = 66235,
@@ -143,6 +147,16 @@ class spell_pal_ardent_defender : public AuraScript
             && ValidateSpellEffect({ { spellInfo->Id, EFFECT_1 } });
     }
 
+    bool Load() override
+    {
+        //npcbot - allow for npcbots
+        if (GetUnitOwner()->IsNPCBot())
+            return true;
+        //end npcbot
+
+        return GetUnitOwner()->GetTypeId() == TYPEID_PLAYER;
+    }
+
     void HandleAbsorb(AuraEffect const* aurEff, DamageInfo const& dmgInfo, uint32& absorbAmount)
     {
         PreventDefaultAction();
@@ -171,6 +185,98 @@ class spell_pal_ardent_defender : public AuraScript
     {
         OnEffectAbsorb += AuraEffectAbsorbOverkillFn(spell_pal_ardent_defender::HandleAbsorb, EFFECT_2);
     }
+};
+
+// 31850 - Ardent Defender
+//npcbot - extended version below
+class spell_pal_ardent_defender_v2 : public AuraScript
+{
+    PrepareAuraScript(spell_pal_ardent_defender_v2);
+
+    bool Validate(SpellInfo const* spellInfo) override
+    {
+        return ValidateSpellInfo({ SPELL_PALADIN_ARDENT_DEFENDER_HEAL })
+            && ValidateSpellEffect({ { spellInfo->Id, EFFECT_0 }, { spellInfo->Id, EFFECT_1 } });
+    }
+
+    bool Load() override
+    {
+        _absorbPct = GetEffectInfo(EFFECT_0).CalcValue();
+        _healPct = GetEffectInfo(EFFECT_1).CalcValue();
+        return true;
+    }
+
+    void HandleAbsorb(AuraEffect const* aurEff, DamageInfo const& dmgInfo, uint32& absorbAmount)
+    {
+        PreventDefaultAction();
+
+        Unit* victim = GetTarget();
+        int32 remainingHealth = victim->GetHealth() - dmgInfo.GetDamage();
+        uint32 allowedHealth = victim->CountPctFromMaxHealth(35);
+
+        //npcbot - calc for bots
+        if (victim->GetTypeId() == TYPEID_UNIT)
+        {
+            if (remainingHealth <= 0 && !victim->GetSpellHistory()->HasCooldown(SPELL_PALADIN_ARDENT_DEFENDER_HEAL) &&
+                !victim->ToCreature()->HasSpellCooldown(SPELL_PALADIN_ARDENT_DEFENDER_HEAL))
+            {
+                // Cast healing spell, completely avoid damage
+                absorbAmount = dmgInfo.GetDamage();
+
+                float defenseSkillValue = victim->GetMaxSkillValueForLevel();
+                // Max heal when defense skill denies critical hits from raid bosses
+                // Formula: max defense at level + 140 (rating from gear)
+                float reqDefForMaxHeal = victim->GetMaxSkillValueForLevel() + 140.0f;
+                float defenseFactor = std::min(1.0f, defenseSkillValue / reqDefForMaxHeal);
+
+                CastSpellExtraArgs args(aurEff);
+                args.AddSpellBP0(victim->CountPctFromMaxHealth(lroundf(_healPct * defenseFactor)));
+                victim->CastSpell(victim, SPELL_PALADIN_ARDENT_DEFENDER_HEAL, args);
+                victim->GetSpellHistory()->AddCooldown(SPELL_PALADIN_ARDENT_DEFENDER_HEAL, 0, std::chrono::minutes(2));
+            }
+            else if (remainingHealth < int32(allowedHealth))
+            {
+                // Reduce damage that brings us under 35% (or full damage if we are already under 35%) by x%
+                uint32 damageToReduce = (victim->GetHealth() < allowedHealth)
+                    ? dmgInfo.GetDamage()
+                    : allowedHealth - remainingHealth;
+                absorbAmount = CalculatePct(damageToReduce, _absorbPct);
+            }
+
+            return;
+        }
+        //end npcbot
+
+        // If damage kills us
+        if (remainingHealth <= 0 && !victim->GetSpellHistory()->HasCooldown(SPELL_PALADIN_ARDENT_DEFENDER_HEAL))
+        {
+            // Cast healing spell, completely avoid damage
+            absorbAmount = dmgInfo.GetDamage();
+
+            int32 base = victim->CountPctFromMaxHealth(_healPct);
+
+            victim->CastSpell(victim, SPELL_PALADIN_ARDENT_DEFENDER_HEAL,
+                CastSpellExtraArgs(aurEff).AddSpellMod(SPELLVALUE_BASE_POINT0, base));
+            victim->GetSpellHistory()->AddCooldown(SPELL_PALADIN_ARDENT_DEFENDER_HEAL, 0, std::chrono::minutes(2));
+        }
+        else if (remainingHealth < int32(allowedHealth))
+        {
+            // Reduce damage that brings us under 35% (or full damage if we are already under 35%) by x%
+            uint32 damageToReduce = (victim->GetHealth() < allowedHealth)
+                ? dmgInfo.GetDamage()
+                : allowedHealth - remainingHealth;
+            absorbAmount = CalculatePct(damageToReduce, _absorbPct);
+        }
+    }
+
+    void Register() override
+    {
+        OnEffectAbsorb += AuraEffectAbsorbOverkillFn(spell_pal_ardent_defender_v2::HandleAbsorb, EFFECT_0);
+    }
+
+private:
+    uint32 _absorbPct = 0;
+    uint32 _healPct = 0;
 };
 
 // 19042 - Ashen Hallow
@@ -903,6 +1009,7 @@ class spell_pal_t8_2p_bonus : public AuraScript
 void AddSC_paladin_spell_scripts()
 {
     RegisterSpellScript(spell_pal_ardent_defender);
+    RegisterSpellScript(spell_pal_ardent_defender_v2);
     RegisterAreaTriggerAI(areatrigger_pal_ashen_hallow);
     RegisterSpellScript(spell_pal_blessing_of_protection);
     RegisterSpellScript(spell_pal_consecration);

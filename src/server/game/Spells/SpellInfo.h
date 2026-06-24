@@ -251,11 +251,29 @@ public:
 
     explicit SpellEffectInfo();
     explicit SpellEffectInfo(SpellInfo const* spellInfo, SpellEffectEntry const& effect);
+    //npcbot
+    /*
+    //end npcbot
     SpellEffectInfo(SpellEffectInfo const&) = delete;
+    //npcbot
+    */
+    SpellEffectInfo(SpellEffectInfo const&) = default;
+    //end npcbot
     SpellEffectInfo(SpellEffectInfo&&) noexcept;
+    //npcbot
+    /*
+    //end npcbot
     SpellEffectInfo& operator=(SpellEffectInfo const&) = delete;
+    //npcbot
+    */
+    SpellEffectInfo& operator=(SpellEffectInfo const&) = default;
+    //end npcbot
     SpellEffectInfo& operator=(SpellEffectInfo&&) noexcept;
     ~SpellEffectInfo();
+
+    //npcbot
+    void OverrideSpellInfo(SpellInfo const* spellInfo) { ASSERT_NOTNULL(spellInfo); _spellInfo = spellInfo; }
+    //end npcbot
 
     bool IsEffect() const;
     bool IsEffect(SpellEffectName effectName) const;
@@ -294,7 +312,14 @@ private:
     };
     static std::array<StaticData, TOTAL_SPELL_EFFECTS> _data;
 
-    std::unique_ptr<ImmunityInfo> _immunityInfo;
+    //npcbot
+    /*
+    //end npcbot
+     std::unique_ptr<ImmunityInfo> _immunityInfo;
+    //npcbot
+    */
+    std::shared_ptr<ImmunityInfo> _immunityInfo;
+    //end npcbot
 };
 
 typedef std::vector<SpellXSpellVisualEntry const*> SpellVisualVector;
@@ -385,6 +410,12 @@ class TC_GAME_API SpellInfo
         uint32 SpellLevel = 0;
         SpellDurationEntry const* DurationEntry = nullptr;
         std::array<SpellPowerEntry const*, MAX_POWERS_PER_SPELL> PowerCosts = {};
+        //npcbot
+        uint32 ManaCost = 0;
+        uint32 ManaCostPercentage = 0;
+        uint32 ManaCostPerlevel = 0;
+        uint32 PowerType = 0; // POWER_MANA
+        //end npcbot
         SpellRangeEntry const* RangeEntry = nullptr;
         float Speed = 0.0f;
         float LaunchDelay = 0.0f;
@@ -433,7 +464,7 @@ class TC_GAME_API SpellInfo
 
         explicit SpellInfo(SpellNameEntry const* spellName, ::Difficulty difficulty, SpellInfoLoadHelper const& data);
         explicit SpellInfo(SpellNameEntry const* spellName, ::Difficulty difficulty, std::vector<SpellEffectEntry> const& effects);
-        SpellInfo(SpellInfo const&) = delete;
+        SpellInfo(SpellInfo const&);
         SpellInfo(SpellInfo&&) = delete;
         ~SpellInfo();
 
@@ -507,6 +538,10 @@ class TC_GAME_API SpellInfo
         bool HasInitialAggro() const;
         bool HasHitDelay() const;
 
+        //npcbot
+        SpellInfo const* TryGetSpellInfoOverride(WorldObject const* caster) const;
+        //end npcbot
+
         WeaponAttackType GetAttackType() const;
 
         bool IsItemFitToSpellRequirements(Item const* item) const;
@@ -576,6 +611,17 @@ class TC_GAME_API SpellInfo
 
         std::vector<SpellEffectInfo> const& GetEffects() const { return _effects; }
         SpellEffectInfo const& GetEffect(SpellEffIndex index) const { ASSERT(index < _effects.size()); return _effects[index]; }
+        //npcbot
+        std::vector<SpellEffectInfo>& GetEffects() { return _effects; }
+        SpellEffectInfo& GetEffect(SpellEffIndex index) { ASSERT(index < _effects.size()); return _effects[index]; }
+        int32 CalcPowerCostInt(WorldObject const* caster, SpellSchoolMask schoolMask) const
+        {
+            std::vector<SpellPowerCost> costs = CalcPowerCost(caster, schoolMask);
+            if (!costs.empty())
+                return costs[0].Amount;
+            return 0;
+        }
+        //end npcbot
 
         // spell diminishing returns
         DiminishingGroup GetDiminishingReturnsGroupForSpell() const;

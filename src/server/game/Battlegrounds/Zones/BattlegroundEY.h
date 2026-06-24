@@ -235,6 +235,35 @@ private:
 const std::array<uint8, EY_POINTS_MAX> BG_EY_TickPoints = { 1, 2, 5, 10 };
 const std::array<uint32, EY_POINTS_MAX> BG_EY_FlagPoints = { 75, 85, 100, 500 };
 
+//npcbot
+enum EYBattlegroundBotTriggers
+{
+    TR_FEL_REAVER_POINT      = 10001,
+    TR_BLOOD_ELF_POINT       = 10002,
+    TR_DRAENEI_RUINS_POINT   = 10003,
+    TR_MAGE_TOWER_POINT      = 10004
+};
+
+enum EYBattlegroundBotObjectFlags
+{
+    BG_EY_OBJECT_FLAG_FEL_REAVER    = 10001,
+    BG_EY_OBJECT_FLAG_BLOOD_ELF     = 10002,
+    BG_EY_OBJECT_FLAG_DRAENEI_RUINS = 10003,
+    BG_EY_OBJECT_FLAG_MAGE_TOWER    = 10004,
+    BG_EY_OBJECT_FLAG_NETHERSTORM   = 10005
+};
+
+const Position BG_EY_TriggerPositions[EY_POINTS_MAX] =
+{
+    { 2044.00f, 1729.00f, 1189.00f, 0.0f }, // Fel Reaver
+    { 2044.00f, 1391.00f, 1189.00f, 0.0f }, // Blood Elf
+    { 1823.00f, 1380.00f, 1189.00f, 0.0f }, // Draenei Ruins
+    { 1823.00f, 1759.00f, 1189.00f, 0.0f }  // Mage Tower
+};
+
+#define BG_EY_POINT_RADIUS 20.0f
+//end npcbot
+
 //constant arrays:
 const std::array<BattlegroundEYPointIconsStruct, EY_POINTS_MAX> m_PointsIconStruct =
 {
@@ -326,6 +355,24 @@ class BattlegroundEY : public Battleground
         void OnCaptureFlag([[maybe_unused]] AreaTrigger* areaTrigger, [[maybe_unused]] Player* player) override;
         void OnFlagStateChange(GameObject* flagInBase, FlagState oldValue, FlagState newValue, Player* player) override;
 
+        //npcbot
+        void AddBot(Creature* bot) override;
+        WorldSafeLocsEntry const* GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const override;
+        void RemoveBot(ObjectGuid guid) override;
+        bool UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool doAddHonor = true) override;
+        void HandleBotKillPlayer(Creature* killer, Player* victim) override;
+        void HandleBotKillBot(Creature* killer, Creature* victim) override;
+        void HandlePlayerKillBot(Creature* victim, Player* killer) override;
+        void EventBotDroppedFlag(Creature* bot) override;
+        void EventBotClickedOnFlag(Creature* bot, GameObject* target_obj) override;
+        void HandleBotAreaTrigger(Creature* bot, uint32 trigger) override;
+        void EventBotCapturedFlag(Creature* bot, uint32 bgObjectType);
+        void EventBotTeamCapturedPoint(Creature const* bot, uint32 Point);
+        void EventBotTeamLostPoint(Creature const* bot, uint32 Point);
+        GuidVector const& GetPlayersNearPoint(uint8 point) const { return m_PlayersNearPoint[point]; }
+        TeamId GetPointOwner(uint8 point) const { return m_PointOwnedByTeam[point] == ALLIANCE ? TEAM_ALLIANCE : m_PointOwnedByTeam[point] == HORDE ? TEAM_HORDE : TEAM_NEUTRAL; }
+        //end npcbot
+
     private:
         /* Scorekeeping */
         void AddPoints(Team team, uint32 Points);
@@ -355,5 +402,11 @@ class BattlegroundEY : public Battleground
         void ResetAssaultDebuff();
         void ApplyAssaultDebuffToPlayer(Player* player);
         void RemoveAssaultDebuffFromPlayer(Player* player);
+
+        //npcbot compatibility variables
+        uint8 m_PointState[EY_POINTS_MAX];
+        uint32 m_PointOwnedByTeam[EY_POINTS_MAX];
+        uint8 _flagState;
+        GuidVector m_PlayersNearPoint[EY_POINTS_MAX];
 };
 #endif

@@ -34,6 +34,10 @@
 #include "Unit.h"
 #include <sstream>
 
+//npcbot
+#include "botmgr.h"
+//end npcbot
+
 Vehicle::Vehicle(Unit* unit, VehicleEntry const* vehInfo, uint32 creatureEntry) :
 UsableSeatNum(0), _me(unit), _vehicleInfo(vehInfo), _creatureEntry(creatureEntry), _status(STATUS_NONE)
 {
@@ -881,6 +885,10 @@ bool VehicleJoinEvent::Execute(uint64, uint32)
             Abort(0);
             return true;
         }
+        //npcbot
+        if (Passenger->ToPlayer()->HaveBot())
+            BotMgr::OnBotOwnerEnterVehicle(Passenger->ToPlayer(), Target);
+        //end npcbot
     }
 
     Passenger->SendClearTarget();                            // SMSG_BREAK_TARGET

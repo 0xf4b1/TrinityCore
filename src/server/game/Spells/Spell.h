@@ -595,6 +595,7 @@ class TC_GAME_API Spell
 
         UsedSpellMods m_appliedMods;
 
+        int32 GetTimer() const { return m_timer; }
         int32 GetCastTime() const { return m_casttime; }
         int32 GetRemainingCastTime() const { return m_timer; }
         bool IsAutoRepeat() const { return m_autoRepeat; }
@@ -649,7 +650,6 @@ class TC_GAME_API Spell
 
         SpellInfo const* GetTriggeredByAuraSpell() const { return m_triggeredByAuraSpell; }
 
-        int32 GetTimer() const { return m_timer; }
 
         int64 GetUnitTargetCountForEffect(SpellEffIndex effect) const;
         int64 GetGameObjectTargetCountForEffect(SpellEffIndex effect) const;

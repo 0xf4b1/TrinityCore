@@ -29,6 +29,10 @@
 #include <G3D/g3dmath.h>
 #include <numeric>
 
+//npcbot
+#include "botmgr.h"
+//end npcbot
+
 inline bool _ModifyUInt32(bool apply, uint32& baseValue, int32& amount)
 {
     // If amount is negative, change sign and value of apply.
@@ -1006,14 +1010,32 @@ void Creature::CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, 
 
     if (!CanUseAttackType(attType)) // disarm case
     {
-        weaponMinDamage = 0.0f;
-        weaponMaxDamage = 0.0f;
+        //npcbot: mimic player-like disarm (retain damage)
+        if (IsNPCBot())
+        {
+            // Main hand melee is always usable, but disarm reduces damage drastically
+            if (attType == BASE_ATTACK)
+            {
+                weaponMinDamage *= 0.25f;
+                weaponMaxDamage *= 0.25f;
+            }
+            else
+            {
+                weaponMinDamage = 0.0f;
+                weaponMaxDamage = 0.0f;
+            }
+        }
+        else
+        {
+            weaponMinDamage = 0.0f;
+            weaponMaxDamage = 0.0f;
+        }
+        //end npcbot
     }
-
     float attackPower      = GetTotalAttackPowerValue(attType);
     float attackSpeedMulti = GetAPMultiplier(attType, normalized);
-    float baseValue        = GetFlatModifierValue(unitMod, BASE_VALUE) + (attackPower / 14.0f) * variance;
-    float basePct          = GetPctModifierValue(unitMod, BASE_PCT) * attackSpeedMulti;
+    float baseValue        = GetFlatModifierValue(unitMod, BASE_VALUE) + (attackPower / 14.0f) * variance * (IsNPCBot() ? attackSpeedMulti : 1.0f);
+    float basePct          = GetPctModifierValue(unitMod, BASE_PCT) * (!IsNPCBot() ? attackSpeedMulti : 1.0f);
     float totalValue       = GetFlatModifierValue(unitMod, TOTAL_VALUE);
     float totalPct         = addTotalPct ? GetPctModifierValue(unitMod, TOTAL_PCT) : 1.0f;
     float dmgMultiplier    = GetCreatureDifficulty()->DamageModifier; // = DamageModifier * GetDamageMod(rank);
@@ -1057,6 +1079,10 @@ bool Guardian::UpdateStats(Stats stat)
             mod = 0.7f; // Default Owner's Strength scale
 
         ownersBonus = float(owner->GetStat(stat)) * mod;
+        //npcbot
+        if (owner->IsNPCBot())
+            ownersBonus = BotMgr::GetBotStat(owner->ToCreature(), stat) * mod;
+        //end npcbot
         value += ownersBonus;
     }
     else if (stat == STAT_STAMINA)

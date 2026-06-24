@@ -30,6 +30,12 @@
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 
+//npcbot
+#include "botdatamgr.h"
+#include "botmgr.h"
+#include "Creature.h"
+//end npcbot
+
 // these variables aren't used outside of this file, so declare them only here
 enum BG_WSG_Rewards
 {
@@ -189,6 +195,16 @@ void BattlegroundWS::AddPlayer(Player* player, BattlegroundQueueTypeId queueId)
         PlayerScores[player->GetGUID()] = new BattlegroundWGScore(player->GetGUID(), player->GetBGTeam());
 }
 
+//npcbot
+void BattlegroundWS::AddBot(Creature* bot)
+{
+    bool const isInBattleground = IsPlayerInBattleground(bot->GetGUID());
+    Battleground::AddBot(bot);
+    if (!isInBattleground)
+        BotScores[bot->GetGUID()] = new BattlegroundWGScore(bot->GetGUID(), GetBotTeam(bot->GetGUID()));
+}
+//end npcbot
+
 FlagState BattlegroundWS::GetFlagState(TeamId team) const
 {
     if (GameObject* gameObject = FindBgMap()->GetGameObject(_flags[team]))
@@ -215,6 +231,29 @@ void BattlegroundWS::HandleFlagRoomCapturePoint()
                 if (CanCaptureFlag(trigger, player))
                     OnCaptureFlag(trigger, player);
     });
+    //npcbot
+    for (auto const& [guid, _] : GetBots())
+    {
+        if (Creature* bot = GetBgMap()->GetCreature(guid))
+        {
+            TeamId team = GetBotTeamId(guid);
+            if (AreaTrigger* trigger = GetBgMap()->GetAreaTrigger(_capturePointAreaTriggers[team]))
+            {
+                Team botteam = Team(GetBotTeam(guid));
+                TeamId otherTeamId = GetTeamIndexByTeamId(GetOtherTeam(botteam));
+                if (GetFlagState(otherTeamId) == FlagState::Taken && GetFlagCarrierGUID(otherTeamId) == guid)
+                {
+                    if (trigger->GetInsideUnits().contains(guid))
+                    {
+                        TeamId botteamId = GetTeamIndexByTeamId(botteam);
+                        if (GetFlagState(botteamId) == FlagState::InBase)
+                            EventBotCapturedFlag(bot);
+                    }
+                }
+            }
+        }
+    }
+    //end npcbot
 }
 
 void BattlegroundWS::UpdateFlagState(uint32 team, FlagState value)
@@ -314,6 +353,33 @@ void BattlegroundWS::HandleKillPlayer(Player* player, Player* killer)
     Battleground::HandleKillPlayer(player, killer);
 }
 
+//npcbot
+void BattlegroundWS::HandleBotKillPlayer(Creature* killer, Player* victim)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    EventPlayerDroppedFlag(victim);
+    Battleground::HandleBotKillPlayer(killer, victim);
+}
+void BattlegroundWS::HandleBotKillBot(Creature* killer, Creature* victim)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    EventBotDroppedFlag(victim);
+    Battleground::HandleBotKillBot(killer, victim);
+}
+void BattlegroundWS::HandlePlayerKillBot(Creature* victim, Player* killer)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    EventBotDroppedFlag(victim);
+    Battleground::HandlePlayerKillBot(victim, killer);
+}
+//end npcbot
+
 bool BattlegroundWS::UpdatePlayerScore(Player* player, uint32 type, uint32 value, bool doAddHonor)
 {
     if (!Battleground::UpdatePlayerScore(player, type, value, doAddHonor))
@@ -333,10 +399,26 @@ bool BattlegroundWS::UpdatePlayerScore(Player* player, uint32 type, uint32 value
     return true;
 }
 
+//npcbot
+bool BattlegroundWS::UpdateBotScore(Creature const* bot, uint32 type, uint32 value, bool doAddHonor)
+{
+    if (!Battleground::UpdateBotScore(bot, type, value, doAddHonor))
+        return false;
+    return true;
+}
+//end npcbot
+
 WorldSafeLocsEntry const* BattlegroundWS::GetClosestGraveyard(Player* player)
 {
     return sObjectMgr->GetClosestGraveyard(*player, player->GetBGTeam(), player);
 }
+
+//npcbot
+WorldSafeLocsEntry const* BattlegroundWS::GetClosestGraveyardForBot(WorldLocation const& curPos, uint32 team) const
+{
+    return sObjectMgr->GetClosestGraveyard(curPos, team, nullptr);
+}
+//end npcbot
 
 WorldSafeLocsEntry const* BattlegroundWS::GetExploitTeleportLocation(Team team)
 {
@@ -578,3 +660,46 @@ void BattlegroundWS::OnCaptureFlag(AreaTrigger* /*areaTrigger*/, Player* player)
         EndBattleground(winner);
     }
 }
+
+//npcbot
+void BattlegroundWS::RemoveBot(ObjectGuid guid)
+{
+    auto itr = m_Bots.find(guid);
+    if (itr != m_Bots.end())
+        m_Bots.erase(itr);
+}
+
+void BattlegroundWS::HandleBotAreaTrigger(Creature* bot, uint32 trigger)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::HandleBotAreaTrigger(bot, trigger);
+}
+
+void BattlegroundWS::EventBotDroppedFlag(Creature* bot)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::EventBotDroppedFlag(bot);
+}
+
+void BattlegroundWS::EventBotClickedOnFlag(Creature* bot, GameObject* target_obj)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    Battleground::EventBotClickedOnFlag(bot, target_obj);
+}
+
+void BattlegroundWS::EventBotCapturedFlag(Creature* bot)
+{
+    if (GetStatus() != STATUS_IN_PROGRESS)
+        return;
+
+    TeamId team = GetBotTeamId(bot->GetGUID());
+    UpdateBotScore(bot, SCORE_FLAG_CAPTURES, 1);
+    UpdateWorldState(team == TEAM_ALLIANCE ? BG_WS_FLAG_CAPTURES_ALLIANCE : BG_WS_FLAG_CAPTURES_HORDE, GetPlayersCountByTeam(team == TEAM_ALLIANCE ? ALLIANCE : HORDE));
+}
+//end npcbot

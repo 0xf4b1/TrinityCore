@@ -17,6 +17,7 @@
 
 #include "InstanceScript.h"
 #include "AreaBoundary.h"
+#include "botmgr.h"
 #include "Creature.h"
 #include "CreatureAI.h"
 #include "CreatureAIImpl.h"
@@ -685,6 +686,15 @@ void InstanceScript::DoRemoveAurasDueToSpellOnPlayer(Player* player, uint32 spel
 
     player->RemoveAurasDueToSpell(spell);
 
+    //npcbot: include bots
+    if (player->HaveBot())
+    {
+        for (auto const& bitr : *player->GetBotMgr()->GetBotMap())
+            if (bitr.second && bitr.second->IsInWorld())
+                DoRemoveAurasDueToSpellOnNPCBot(bitr.second, spell);
+    }
+    //end npcbot
+
     if (!includePets)
         return;
 
@@ -722,6 +732,15 @@ void InstanceScript::DoCastSpellOnPlayer(Player* player, uint32 spell, bool incl
 
     player->CastSpell(player, spell, true);
 
+    //npcbot: include bots
+    if (player->HaveBot())
+    {
+        for (auto const& bitr : *player->GetBotMgr()->GetBotMap())
+            if (bitr.second && bitr.second->IsInWorld())
+                DoCastSpellOnNPCBot(bitr.second, spell);
+    }
+    //end npcbot
+
     if (!includePets)
         return;
 
@@ -743,6 +762,24 @@ void InstanceScript::DoCastSpellOnPlayer(Player* player, uint32 spell, bool incl
                 controlled->CastSpell(player, spell, true);
     }
 }
+
+//npcbot: hooks
+void InstanceScript::DoRemoveAurasDueToSpellOnNPCBot(Creature* bot, uint32 spell)
+{
+    ASSERT(bot && bot->IsNPCBot() && bot->IsInWorld() && !bot->IsFreeBot());
+    bot->RemoveAurasDueToSpell(spell);
+    if (Unit* botpet = bot->GetBotsPet())
+        botpet->RemoveAurasDueToSpell(spell);
+}
+
+void InstanceScript::DoCastSpellOnNPCBot(Creature* bot, uint32 spell)
+{
+    ASSERT(bot && bot->IsNPCBot() && bot->IsInWorld() && !bot->IsFreeBot());
+    bot->CastSpell(bot, spell, true);
+    if (Unit* botpet = bot->GetBotsPet())
+        botpet->CastSpell(botpet, spell, true);
+}
+//end npcbot
 
 bool InstanceScript::ServerAllowsTwoSideGroups()
 {
