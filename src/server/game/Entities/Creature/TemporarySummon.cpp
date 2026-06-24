@@ -382,7 +382,7 @@ std::string TempSummon::GetDebugInfo() const
     sstr << Creature::GetDebugInfo() << "\n"
         << std::boolalpha
         << "TempSummonType: " << std::to_string(GetSummonType()) << " Summoner: " << GetSummonerGUID().ToString()
-        << "Timer: " << GetTimer();
+        << "Timer: " << GetTimer().count();
     return sstr.str();
 }
 
