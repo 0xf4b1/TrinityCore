@@ -1,0 +1,35 @@
+-- =============================================================================
+-- NPC Flag Mapping Reference
+-- =============================================================================
+-- VMangos uses a different NPC flag bitmask layout than TrinityCore.
+-- This file documents the mapping used by the Python importer (constants.py).
+--
+-- VMangos flags (source) -> TrinityCore flags (destination):
+--   0x00000001 -> 0x00000001  (UNIT_NPC_FLAG_GOSSIP)
+--   0x00000002 -> 0x00000002  (UNIT_NPC_FLAG_QUESTGIVER)
+--   0x00000004 -> 0x00000080  (UNIT_NPC_FLAG_VENDOR)
+--   0x00000008 -> 0x00002000  (UNIT_NPC_FLAG_FLIGHTMASTER)
+--   0x00000010 -> 0x00000010  (UNIT_NPC_FLAG_TRAINER)
+--   0x00000020 -> 0x00004000  (UNIT_NPC_FLAG_SPIRITHEALER)
+--   0x00000040 -> 0x00008000  (UNIT_NPC_FLAG_SPIRITGUIDE)
+--   0x00000080 -> 0x00010000  (UNIT_NPC_FLAG_INNKEEPER)
+--   0x00000100 -> 0x00020000  (UNIT_NPC_FLAG_BANKER)
+--   0x00000200 -> 0x00040000  (UNIT_NPC_FLAG_PETITIONER)
+--   0x00000400 -> 0x00080000  (UNIT_NPC_FLAG_TABARDDESIGNER)
+--   0x00000800 -> 0x00100000  (UNIT_NPC_FLAG_BATTLEMASTER)
+--   0x00001000 -> 0x00200000  (UNIT_NPC_FLAG_AUCTIONEER)
+--   0x00002000 -> 0x00400000  (UNIT_NPC_FLAG_STABLEMASTER)
+--   0x00004000 -> 0x00001000  (UNIT_NPC_FLAG_REPAIR)
+--
+-- The Python ConvertNPCFlags() function iterates over each VMangos flag bit
+-- and ORs the corresponding TrinityCore flag. The SQL equivalent uses a
+-- series of bitwise operations to achieve the same result.
+--
+-- IMPORTANT: This mapping is applied in the creature_template and
+-- gossip_menu_option migrations below. The SQL uses a CASE expression to
+-- compute the converted flags.
+-- =============================================================================
+
+-- The conversion formula used in the SQL files below:
+-- Each VMangos flag bit is checked with (vm_flags & power_of_2), and if set,
+-- the corresponding TrinityCore flag is ORed into the result.
