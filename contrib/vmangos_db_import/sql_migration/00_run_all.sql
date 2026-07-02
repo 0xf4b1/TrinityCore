@@ -48,7 +48,12 @@ SOURCE 16_creature_template.sql;
 SOURCE 17_creature_entry.sql;
 SOURCE 18_gameobject.sql;
 SOURCE 19_pool.sql;
-SOURCE 20_cleanup.sql;
+SOURCE 20_playercreateinfo.sql;
+SOURCE 21_player_racestats.sql;
+SOURCE 22_race_unlock_requirement.sql;
+SOURCE 23_class_expansion_requirement.sql;
+SOURCE 24_creature_classlevelstats.sql;
+SOURCE 25_trinity_string.sql;
 
 -- Re-enable checks
 SET SESSION foreign_key_checks = 1;

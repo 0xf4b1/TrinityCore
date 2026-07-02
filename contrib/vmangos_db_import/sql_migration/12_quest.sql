@@ -105,7 +105,7 @@ REPLACE INTO `world`.`quest_template`
      `RewardChoiceItemID6`, `RewardChoiceItemQuantity6`,
      `POIContinent`, `POIx`, `POIy`, `POIPriority`,
      `RewardFactionID1`, `RewardFactionID2`, `RewardFactionID3`,
-     `RewardFactionID4`, `RewardFactionID5`,
+     `RewardFactionID4`, `RewardFactionID5`, `AllowableRaces`,
      `Expansion`, `LogTitle`, `LogDescription`, `QuestDescription`, `AreaDescription`,
      `VerifiedBuild`)
 SELECT
@@ -135,7 +135,7 @@ SELECT
     `RewChoiceItemId6`, `RewChoiceItemCount6`,
     `PointMapId`, `PointX`, `PointY`, `PointOpt`,
     `RewRepFaction1`, `RewRepFaction2`, `RewRepFaction3`,
-    `RewRepFaction4`, `RewRepFaction5`,
+    `RewRepFaction4`, `RewRepFaction5`, `RequiredRaces`,
     0,
     `Title`, `Objectives`, `Details`, `EndText`,
     40618
@@ -419,3 +419,9 @@ REPLACE INTO `world`.`quest_request_items`
 SELECT
     `entry`, `CompleteEmote`, `IncompleteEmote`, 0, 0, `RequestItemsText`, 40618
 FROM `tbcmangos`.`quest_template`;
+
+-- -----------------------------------------------------------------------------
+-- Add queststarter and questender
+-- -----------------------------------------------------------------------------
+INSERT INTO `world`.`creature_queststarter` (id, quest) SELECT * FROM `tbcmangos`.`creature_questrelation`;
+INSERT INTO `world`.`creature_questender` (id, quest) SELECT * FROM `tbcmangos`.`creature_involvedrelation`;
