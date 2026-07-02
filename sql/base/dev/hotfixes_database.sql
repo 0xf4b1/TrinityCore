@@ -1,8 +1,8 @@
--- MySQL dump 10.13  Distrib 8.0.30, for Linux (x86_64)
+-- MySQL dump 10.13  Distrib 8.0.46, for Linux (x86_64)
 --
 -- Host: localhost    Database: hotfixes
 -- ------------------------------------------------------
--- Server version	8.0.30-0ubuntu0.20.04.2
+-- Server version	8.0.46-0ubuntu0.22.04.3
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -314,6 +314,7 @@ CREATE TABLE `area_table` (
   `UwAmbience` smallint unsigned NOT NULL DEFAULT '0',
   `ZoneMusic` smallint unsigned NOT NULL DEFAULT '0',
   `UwZoneMusic` smallint unsigned NOT NULL DEFAULT '0',
+  `ExplorationLevel` int NOT NULL DEFAULT '0',
   `IntroSound` smallint unsigned NOT NULL DEFAULT '0',
   `UwIntroSound` int unsigned NOT NULL DEFAULT '0',
   `FactionGroupMask` tinyint unsigned NOT NULL DEFAULT '0',
@@ -323,7 +324,6 @@ CREATE TABLE `area_table` (
   `WildBattlePetLevelMin` tinyint unsigned NOT NULL DEFAULT '0',
   `WildBattlePetLevelMax` tinyint unsigned NOT NULL DEFAULT '0',
   `WindSettingsID` tinyint unsigned NOT NULL DEFAULT '0',
-  `ContentTuningID` int NOT NULL DEFAULT '0',
   `Flags1` int NOT NULL DEFAULT '0',
   `Flags2` int NOT NULL DEFAULT '0',
   `LiquidTypeID1` smallint unsigned NOT NULL DEFAULT '0',
@@ -388,8 +388,36 @@ CREATE TABLE `area_trigger` (
   `AreaTriggerActionSetID` smallint NOT NULL DEFAULT '0',
   `Flags` tinyint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `Message` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `area_trigger_locale`
+--
+
+DROP TABLE IF EXISTS `area_trigger_locale`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `area_trigger_locale` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `locale` varchar(4) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `Message_lang` text COLLATE utf8mb4_unicode_ci,
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`locale`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+/*!50500 PARTITION BY LIST  COLUMNS(locale)
+(PARTITION deDE VALUES IN ('deDE') ENGINE = InnoDB,
+ PARTITION esES VALUES IN ('esES') ENGINE = InnoDB,
+ PARTITION esMX VALUES IN ('esMX') ENGINE = InnoDB,
+ PARTITION frFR VALUES IN ('frFR') ENGINE = InnoDB,
+ PARTITION itIT VALUES IN ('itIT') ENGINE = InnoDB,
+ PARTITION koKR VALUES IN ('koKR') ENGINE = InnoDB,
+ PARTITION ptBR VALUES IN ('ptBR') ENGINE = InnoDB,
+ PARTITION ruRU VALUES IN ('ruRU') ENGINE = InnoDB,
+ PARTITION zhCN VALUES IN ('zhCN') ENGINE = InnoDB,
+ PARTITION zhTW VALUES IN ('zhTW') ENGINE = InnoDB) */;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1487,7 +1515,7 @@ CREATE TABLE `character_loadout` (
   `RaceMask` bigint NOT NULL DEFAULT '0',
   `ChrClassID` tinyint NOT NULL DEFAULT '0',
   `Purpose` tinyint NOT NULL DEFAULT '0',
-  `Unused910` tinyint NOT NULL DEFAULT '0',
+  `ModID` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1586,29 +1614,14 @@ CREATE TABLE `chr_classes` (
   `NameMale` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `NameFemale` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `PetNameToken` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `Description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `RoleInfoString` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `DisabledString` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `HyphenatedNameMale` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `HyphenatedNameFemale` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `ID` int unsigned NOT NULL DEFAULT '0',
   `CreateScreenFileDataID` int unsigned NOT NULL DEFAULT '0',
   `SelectScreenFileDataID` int unsigned NOT NULL DEFAULT '0',
   `IconFileDataID` int unsigned NOT NULL DEFAULT '0',
   `LowResScreenFileDataID` int unsigned NOT NULL DEFAULT '0',
   `Flags` int NOT NULL DEFAULT '0',
-  `SpellTextureBlobFileDataID` int unsigned NOT NULL DEFAULT '0',
   `RolesMask` int unsigned NOT NULL DEFAULT '0',
   `ArmorTypeMask` int unsigned NOT NULL DEFAULT '0',
-  `CharStartKitUnknown901` int NOT NULL DEFAULT '0',
-  `MaleCharacterCreationVisualFallback` int NOT NULL DEFAULT '0',
-  `MaleCharacterCreationIdleVisualFallback` int NOT NULL DEFAULT '0',
-  `FemaleCharacterCreationVisualFallback` int NOT NULL DEFAULT '0',
-  `FemaleCharacterCreationIdleVisualFallback` int NOT NULL DEFAULT '0',
-  `CharacterCreationIdleGroundVisualFallback` int NOT NULL DEFAULT '0',
-  `CharacterCreationGroundVisualFallback` int NOT NULL DEFAULT '0',
-  `AlteredFormCharacterCreationIdleVisualFallback` int NOT NULL DEFAULT '0',
-  `CharacterCreationAnimLoopWaitTimeMsFallback` int NOT NULL DEFAULT '0',
   `CinematicSequenceID` smallint unsigned NOT NULL DEFAULT '0',
   `DefaultSpec` smallint unsigned NOT NULL DEFAULT '0',
   `PrimaryStatPriority` tinyint unsigned NOT NULL DEFAULT '0',
@@ -1617,10 +1630,11 @@ CREATE TABLE `chr_classes` (
   `AttackPowerPerAgility` tinyint unsigned NOT NULL DEFAULT '0',
   `AttackPowerPerStrength` tinyint unsigned NOT NULL DEFAULT '0',
   `SpellClassSet` tinyint unsigned NOT NULL DEFAULT '0',
-  `ClassColorR` tinyint unsigned NOT NULL DEFAULT '0',
-  `ClassColorG` tinyint unsigned NOT NULL DEFAULT '0',
-  `ClassColorB` tinyint unsigned NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `StartingLevel` int NOT NULL DEFAULT '0',
+  `HasStrengthAttackBonus` int NOT NULL DEFAULT '0',
+  `DamageBonusStat` int NOT NULL DEFAULT '0',
+  `HasRelicSlot` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1934,7 +1948,6 @@ CREATE TABLE `chr_races` (
   `ResSicknessSpellID` int NOT NULL DEFAULT '0',
   `SplashSoundID` int NOT NULL DEFAULT '0',
   `Alliance` int NOT NULL DEFAULT '0',
-  `RaceRelated` int NOT NULL DEFAULT '0',
   `UnalteredVisualRaceID` int NOT NULL DEFAULT '0',
   `DefaultClassID` int NOT NULL DEFAULT '0',
   `CreateScreenFileDataID` int NOT NULL DEFAULT '0',
@@ -1975,6 +1988,13 @@ CREATE TABLE `chr_races` (
   `MaleTextureFallbackSex` tinyint NOT NULL DEFAULT '0',
   `FemaleTextureFallbackSex` tinyint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `MaleDisplayID` int NOT NULL DEFAULT '0',
+  `FemaleDisplayID` int NOT NULL DEFAULT '0',
+  `HighResMaleDisplayID` int NOT NULL DEFAULT '0',
+  `HighResFemaleDisplayID` int NOT NULL DEFAULT '0',
+  `FemaleSkeletonFileDataID` int NOT NULL DEFAULT '0',
+  `MaleSkeletonFileDataID` int NOT NULL DEFAULT '0',
+  `Race_related` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -2128,16 +2148,10 @@ DROP TABLE IF EXISTS `content_tuning`;
 CREATE TABLE `content_tuning` (
   `ID` int unsigned NOT NULL DEFAULT '0',
   `Flags` int NOT NULL DEFAULT '0',
-  `ExpansionID` int NOT NULL DEFAULT '0',
+  `ExpectedStatModID` int NOT NULL DEFAULT '0',
+  `DifficultyESMID` int NOT NULL DEFAULT '0',
   `MinLevel` int NOT NULL DEFAULT '0',
   `MaxLevel` int NOT NULL DEFAULT '0',
-  `MinLevelType` int NOT NULL DEFAULT '0',
-  `MaxLevelType` int NOT NULL DEFAULT '0',
-  `TargetLevelDelta` int NOT NULL DEFAULT '0',
-  `TargetLevelMaxDelta` int NOT NULL DEFAULT '0',
-  `TargetLevelMin` int NOT NULL DEFAULT '0',
-  `TargetLevelMax` int NOT NULL DEFAULT '0',
-  `MinItemLevel` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2317,6 +2331,14 @@ CREATE TABLE `creature_display_info_extra` (
   `BakeMaterialResourcesID` int NOT NULL DEFAULT '0',
   `HDBakeMaterialResourcesID` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `SkinID` int NOT NULL DEFAULT '0',
+  `FaceID` int NOT NULL DEFAULT '0',
+  `HairStyleID` int NOT NULL DEFAULT '0',
+  `HairColorID` int NOT NULL DEFAULT '0',
+  `FacialHairID` int NOT NULL DEFAULT '0',
+  `CustomDisplayOption1` int NOT NULL DEFAULT '0',
+  `CustomDisplayOption2` int NOT NULL DEFAULT '0',
+  `CustomDisplayOption3` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -2341,6 +2363,7 @@ CREATE TABLE `creature_family` (
   `SkillLine1` smallint NOT NULL DEFAULT '0',
   `SkillLine2` smallint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `CategoryEnumID` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -3221,6 +3244,7 @@ CREATE TABLE `gameobject_display_info` (
   `OverrideLootEffectScale` float NOT NULL DEFAULT '0',
   `OverrideNameScale` float NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `ModelName` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -3754,6 +3778,7 @@ CREATE TABLE `gem_properties` (
   `EnchantId` smallint unsigned NOT NULL DEFAULT '0',
   `Type` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `MinItemLevel` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -3804,6 +3829,7 @@ CREATE TABLE `glyph_properties` (
   `GlyphExclusiveCategoryID` tinyint unsigned NOT NULL DEFAULT '0',
   `SpellIconFileDataID` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `GlyphSlotFlags` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -3819,6 +3845,22 @@ CREATE TABLE `glyph_required_spec` (
   `ID` int unsigned NOT NULL DEFAULT '0',
   `ChrSpecializationID` smallint unsigned NOT NULL DEFAULT '0',
   `GlyphPropertiesID` int unsigned NOT NULL DEFAULT '0',
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `glyph_slot`
+--
+
+DROP TABLE IF EXISTS `glyph_slot`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `glyph_slot` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `ToolTip` int NOT NULL DEFAULT '0',
+  `Type` int unsigned NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -3966,6 +4008,7 @@ CREATE TABLE `holidays` (
   `Priority` tinyint unsigned NOT NULL DEFAULT '0',
   `CalendarFilterType` tinyint NOT NULL DEFAULT '0',
   `Flags` tinyint unsigned NOT NULL DEFAULT '0',
+  `WorldStateExpressionID` int NOT NULL DEFAULT '0',
   `Duration1` smallint unsigned NOT NULL DEFAULT '0',
   `Duration2` smallint unsigned NOT NULL DEFAULT '0',
   `Duration3` smallint unsigned NOT NULL DEFAULT '0',
@@ -3992,16 +4035,6 @@ CREATE TABLE `holidays` (
   `Date14` int unsigned NOT NULL DEFAULT '0',
   `Date15` int unsigned NOT NULL DEFAULT '0',
   `Date16` int unsigned NOT NULL DEFAULT '0',
-  `Date17` int unsigned NOT NULL DEFAULT '0',
-  `Date18` int unsigned NOT NULL DEFAULT '0',
-  `Date19` int unsigned NOT NULL DEFAULT '0',
-  `Date20` int unsigned NOT NULL DEFAULT '0',
-  `Date21` int unsigned NOT NULL DEFAULT '0',
-  `Date22` int unsigned NOT NULL DEFAULT '0',
-  `Date23` int unsigned NOT NULL DEFAULT '0',
-  `Date24` int unsigned NOT NULL DEFAULT '0',
-  `Date25` int unsigned NOT NULL DEFAULT '0',
-  `Date26` int unsigned NOT NULL DEFAULT '0',
   `CalendarFlags1` tinyint unsigned NOT NULL DEFAULT '0',
   `CalendarFlags2` tinyint unsigned NOT NULL DEFAULT '0',
   `CalendarFlags3` tinyint unsigned NOT NULL DEFAULT '0',
@@ -4148,13 +4181,41 @@ CREATE TABLE `item` (
   `SubclassID` tinyint unsigned NOT NULL DEFAULT '0',
   `Material` tinyint unsigned NOT NULL DEFAULT '0',
   `InventoryType` tinyint NOT NULL DEFAULT '0',
+  `RequiredLevel` int NOT NULL DEFAULT '0',
   `SheatheType` tinyint unsigned NOT NULL DEFAULT '0',
   `SoundOverrideSubclassID` tinyint NOT NULL DEFAULT '0',
   `IconFileDataID` int NOT NULL DEFAULT '0',
   `ItemGroupSoundsID` tinyint unsigned NOT NULL DEFAULT '0',
   `ContentTuningID` int NOT NULL DEFAULT '0',
-  `ModifiedCraftingReagentItemID` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `RandomSelect` int NOT NULL DEFAULT '0',
+  `ItemRandomSuffixGroupID` int NOT NULL DEFAULT '0',
+  `ScalingStatDistributionID` int NOT NULL DEFAULT '0',
+  `MaxDurability` int NOT NULL DEFAULT '0',
+  `AmmunitionType` int NOT NULL DEFAULT '0',
+  `ScalingStatValue` int NOT NULL DEFAULT '0',
+  `DamageType1` int NOT NULL DEFAULT '0',
+  `DamageType2` int NOT NULL DEFAULT '0',
+  `DamageType3` int NOT NULL DEFAULT '0',
+  `DamageType4` int NOT NULL DEFAULT '0',
+  `DamageType5` int NOT NULL DEFAULT '0',
+  `Resistances1` int NOT NULL DEFAULT '0',
+  `Resistances2` int NOT NULL DEFAULT '0',
+  `Resistances3` int NOT NULL DEFAULT '0',
+  `Resistances4` int NOT NULL DEFAULT '0',
+  `Resistances5` int NOT NULL DEFAULT '0',
+  `Resistances6` int NOT NULL DEFAULT '0',
+  `Resistances7` int NOT NULL DEFAULT '0',
+  `MinDamage1` int NOT NULL DEFAULT '0',
+  `MinDamage2` int NOT NULL DEFAULT '0',
+  `MinDamage3` int NOT NULL DEFAULT '0',
+  `MinDamage4` int NOT NULL DEFAULT '0',
+  `MinDamage5` int NOT NULL DEFAULT '0',
+  `MaxDamage1` int NOT NULL DEFAULT '0',
+  `MaxDamage2` int NOT NULL DEFAULT '0',
+  `MaxDamage3` int NOT NULL DEFAULT '0',
+  `MaxDamage4` int NOT NULL DEFAULT '0',
+  `MaxDamage5` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -4565,6 +4626,7 @@ CREATE TABLE `item_effect` (
   `SpellID` int NOT NULL DEFAULT '0',
   `ChrSpecializationID` smallint unsigned NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `ParentItemID` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -4819,6 +4881,105 @@ CREATE TABLE `item_price_base` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `item_random_properties`
+--
+
+DROP TABLE IF EXISTS `item_random_properties`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `item_random_properties` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `Name` text COLLATE utf8mb4_unicode_ci,
+  `Enchantment1` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment2` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment3` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment4` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment5` smallint unsigned NOT NULL DEFAULT '0',
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `item_random_properties_locale`
+--
+
+DROP TABLE IF EXISTS `item_random_properties_locale`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `item_random_properties_locale` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `locale` varchar(4) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `Name_lang` text COLLATE utf8mb4_unicode_ci,
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`locale`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+/*!50500 PARTITION BY LIST  COLUMNS(locale)
+(PARTITION deDE VALUES IN ('deDE') ENGINE = InnoDB,
+ PARTITION esES VALUES IN ('esES') ENGINE = InnoDB,
+ PARTITION esMX VALUES IN ('esMX') ENGINE = InnoDB,
+ PARTITION frFR VALUES IN ('frFR') ENGINE = InnoDB,
+ PARTITION itIT VALUES IN ('itIT') ENGINE = InnoDB,
+ PARTITION koKR VALUES IN ('koKR') ENGINE = InnoDB,
+ PARTITION ptBR VALUES IN ('ptBR') ENGINE = InnoDB,
+ PARTITION ruRU VALUES IN ('ruRU') ENGINE = InnoDB,
+ PARTITION zhCN VALUES IN ('zhCN') ENGINE = InnoDB,
+ PARTITION zhTW VALUES IN ('zhTW') ENGINE = InnoDB) */;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `item_random_suffix`
+--
+
+DROP TABLE IF EXISTS `item_random_suffix`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `item_random_suffix` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `Name` text COLLATE utf8mb4_unicode_ci,
+  `Enchantment1` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment2` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment3` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment4` smallint unsigned NOT NULL DEFAULT '0',
+  `Enchantment5` smallint unsigned NOT NULL DEFAULT '0',
+  `AllocationPct1` smallint unsigned NOT NULL DEFAULT '0',
+  `AllocationPct2` smallint unsigned NOT NULL DEFAULT '0',
+  `AllocationPct3` smallint unsigned NOT NULL DEFAULT '0',
+  `AllocationPct4` smallint unsigned NOT NULL DEFAULT '0',
+  `AllocationPct5` smallint unsigned NOT NULL DEFAULT '0',
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `item_random_suffix_locale`
+--
+
+DROP TABLE IF EXISTS `item_random_suffix_locale`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `item_random_suffix_locale` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `locale` varchar(4) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `Name_lang` text COLLATE utf8mb4_unicode_ci,
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`locale`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+/*!50500 PARTITION BY LIST  COLUMNS(locale)
+(PARTITION deDE VALUES IN ('deDE') ENGINE = InnoDB,
+ PARTITION esES VALUES IN ('esES') ENGINE = InnoDB,
+ PARTITION esMX VALUES IN ('esMX') ENGINE = InnoDB,
+ PARTITION frFR VALUES IN ('frFR') ENGINE = InnoDB,
+ PARTITION itIT VALUES IN ('itIT') ENGINE = InnoDB,
+ PARTITION koKR VALUES IN ('koKR') ENGINE = InnoDB,
+ PARTITION ptBR VALUES IN ('ptBR') ENGINE = InnoDB,
+ PARTITION ruRU VALUES IN ('ruRU') ENGINE = InnoDB,
+ PARTITION zhCN VALUES IN ('zhCN') ENGINE = InnoDB,
+ PARTITION zhTW VALUES IN ('zhTW') ENGINE = InnoDB) */;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `item_search_name`
 --
 
@@ -5011,7 +5172,7 @@ CREATE TABLE `item_sparse` (
   `Flags2` int NOT NULL DEFAULT '0',
   `Flags3` int NOT NULL DEFAULT '0',
   `Flags4` int NOT NULL DEFAULT '0',
-  `FactionRelated` int NOT NULL DEFAULT '0',
+  `OppositeFactionItemID` int NOT NULL DEFAULT '0',
   `ModifiedCraftingReagentItemID` int NOT NULL DEFAULT '0',
   `ContentTuningID` int NOT NULL DEFAULT '0',
   `PlayerLevelToItemLevelCurveID` int NOT NULL DEFAULT '0',
@@ -5043,7 +5204,7 @@ CREATE TABLE `item_sparse` (
   `Material` tinyint unsigned NOT NULL DEFAULT '0',
   `PageMaterialID` tinyint unsigned NOT NULL DEFAULT '0',
   `Bonding` tinyint unsigned NOT NULL DEFAULT '0',
-  `DamageDamageType` tinyint unsigned NOT NULL DEFAULT '0',
+  `DamageType` int NOT NULL DEFAULT '0',
   `StatModifierBonusStat1` tinyint NOT NULL DEFAULT '0',
   `StatModifierBonusStat2` tinyint NOT NULL DEFAULT '0',
   `StatModifierBonusStat3` tinyint NOT NULL DEFAULT '0',
@@ -5062,6 +5223,38 @@ CREATE TABLE `item_sparse` (
   `InventoryType` tinyint NOT NULL DEFAULT '0',
   `OverallQualityID` tinyint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `ItemRandomSuffixGroupID` int NOT NULL DEFAULT '0',
+  `RandomSelect` int NOT NULL DEFAULT '0',
+  `MinDamage1` int NOT NULL DEFAULT '0',
+  `MinDamage2` int NOT NULL DEFAULT '0',
+  `MinDamage3` int NOT NULL DEFAULT '0',
+  `MinDamage4` int NOT NULL DEFAULT '0',
+  `MinDamage5` int NOT NULL DEFAULT '0',
+  `MaxDamage1` int NOT NULL DEFAULT '0',
+  `MaxDamage2` int NOT NULL DEFAULT '0',
+  `MaxDamage3` int NOT NULL DEFAULT '0',
+  `MaxDamage4` int NOT NULL DEFAULT '0',
+  `MaxDamage5` int NOT NULL DEFAULT '0',
+  `Resistances1` int NOT NULL DEFAULT '0',
+  `Resistances2` int NOT NULL DEFAULT '0',
+  `Resistances3` int NOT NULL DEFAULT '0',
+  `Resistances4` int NOT NULL DEFAULT '0',
+  `Resistances5` int NOT NULL DEFAULT '0',
+  `Resistances6` int NOT NULL DEFAULT '0',
+  `Resistances7` int NOT NULL DEFAULT '0',
+  `ScalingStatDistributionID` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount1` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount2` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount3` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount4` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount5` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount6` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount7` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount8` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount9` int NOT NULL DEFAULT '0',
+  `StatModifierBonusAmount10` int NOT NULL DEFAULT '0',
+  `AmmunitionType` int NOT NULL DEFAULT '0',
+  `MaxDurability` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -5534,6 +5727,7 @@ CREATE TABLE `lfg_dungeons` (
   `ID` int unsigned NOT NULL DEFAULT '0',
   `Name` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `Description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `MinLevel` int NOT NULL DEFAULT '0',
   `TypeID` tinyint unsigned NOT NULL DEFAULT '0',
   `Subtype` tinyint NOT NULL DEFAULT '0',
   `Faction` tinyint NOT NULL DEFAULT '0',
@@ -5559,10 +5753,13 @@ CREATE TABLE `lfg_dungeons` (
   `BonusReputationAmount` smallint unsigned NOT NULL DEFAULT '0',
   `MentorItemLevel` smallint unsigned NOT NULL DEFAULT '0',
   `MentorCharLevel` tinyint unsigned NOT NULL DEFAULT '0',
-  `ContentTuningID` int NOT NULL DEFAULT '0',
   `Flags1` int NOT NULL DEFAULT '0',
   `Flags2` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `MaxLevel` int NOT NULL DEFAULT '0',
+  `TargetLevel` int NOT NULL DEFAULT '0',
+  `TargetLevelMin` int NOT NULL DEFAULT '0',
+  `TargetLevelMax` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -5796,8 +5993,6 @@ CREATE TABLE `map` (
   `MapDescription1` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `PvpShortDescription` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `PvpLongDescription` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `CorpseX` float NOT NULL DEFAULT '0',
-  `CorpseY` float NOT NULL DEFAULT '0',
   `MapType` tinyint unsigned NOT NULL DEFAULT '0',
   `InstanceType` tinyint NOT NULL DEFAULT '0',
   `ExpansionID` tinyint unsigned NOT NULL DEFAULT '0',
@@ -5808,11 +6003,11 @@ CREATE TABLE `map` (
   `CosmeticParentMapID` smallint NOT NULL DEFAULT '0',
   `TimeOffset` tinyint unsigned NOT NULL DEFAULT '0',
   `MinimapIconScale` float NOT NULL DEFAULT '0',
+  `RaidOffset` int NOT NULL DEFAULT '0',
   `CorpseMapID` smallint NOT NULL DEFAULT '0',
   `MaxPlayers` tinyint unsigned NOT NULL DEFAULT '0',
   `WindSettingsID` smallint NOT NULL DEFAULT '0',
   `ZmpFileDataID` int NOT NULL DEFAULT '0',
-  `WdtFileDataID` int NOT NULL DEFAULT '0',
   `Flags1` int NOT NULL DEFAULT '0',
   `Flags2` int NOT NULL DEFAULT '0',
   `Flags3` int NOT NULL DEFAULT '0',
@@ -6327,6 +6522,8 @@ DROP TABLE IF EXISTS `player_condition`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `player_condition` (
   `ID` int unsigned NOT NULL DEFAULT '0',
+  `MinLevel` int NOT NULL DEFAULT '0',
+  `MaxLevel` int NOT NULL DEFAULT '0',
   `RaceMask` bigint NOT NULL DEFAULT '0',
   `FailureDescription` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `ClassMask` int NOT NULL DEFAULT '0',
@@ -6381,8 +6578,6 @@ CREATE TABLE `player_condition` (
   `MinExpansionTier` tinyint NOT NULL DEFAULT '0',
   `MinPVPRank` tinyint unsigned NOT NULL DEFAULT '0',
   `MaxPVPRank` tinyint unsigned NOT NULL DEFAULT '0',
-  `ContentTuningID` int NOT NULL DEFAULT '0',
-  `CovenantID` int NOT NULL DEFAULT '0',
   `SkillID1` smallint unsigned NOT NULL DEFAULT '0',
   `SkillID2` smallint unsigned NOT NULL DEFAULT '0',
   `SkillID3` smallint unsigned NOT NULL DEFAULT '0',
@@ -7288,6 +7483,8 @@ CREATE TABLE `skill_line_ability` (
   `TradeSkillCategoryID` smallint NOT NULL DEFAULT '0',
   `SkillupSkillLineID` smallint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `CharacterPoints1` int NOT NULL DEFAULT '0',
+  `CharacterPoints2` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -7511,6 +7708,7 @@ CREATE TABLE `spell_cast_times` (
   `Base` int NOT NULL DEFAULT '0',
   `Minimum` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `PerLevel` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -7658,6 +7856,7 @@ CREATE TABLE `spell_duration` (
   `Duration` int NOT NULL DEFAULT '0',
   `MaxDuration` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `DurationPerLevel` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -7681,6 +7880,7 @@ CREATE TABLE `spell_effect` (
   `EffectBonusCoefficient` float NOT NULL DEFAULT '0',
   `EffectChainAmplitude` float NOT NULL DEFAULT '0',
   `EffectChainTargets` int NOT NULL DEFAULT '0',
+  `EffectDieSides` int NOT NULL DEFAULT '0',
   `EffectItemType` int NOT NULL DEFAULT '0',
   `EffectMechanic` int NOT NULL DEFAULT '0',
   `EffectPointsPerResource` float NOT NULL DEFAULT '0',
@@ -7694,7 +7894,6 @@ CREATE TABLE `spell_effect` (
   `ResourceCoefficient` float NOT NULL DEFAULT '0',
   `GroupSizeBasePointsCoefficient` float NOT NULL DEFAULT '0',
   `EffectBasePoints` float NOT NULL DEFAULT '0',
-  `ScalingClass` int NOT NULL DEFAULT '0',
   `EffectMiscValue1` int NOT NULL DEFAULT '0',
   `EffectMiscValue2` int NOT NULL DEFAULT '0',
   `EffectRadiusIndex1` int unsigned NOT NULL DEFAULT '0',
@@ -7809,9 +8008,8 @@ CREATE TABLE `spell_item_enchantment` (
   `EffectScalingPoints1` float NOT NULL DEFAULT '0',
   `EffectScalingPoints2` float NOT NULL DEFAULT '0',
   `EffectScalingPoints3` float NOT NULL DEFAULT '0',
+  `GemItemID` int NOT NULL DEFAULT '0',
   `IconFileDataID` int unsigned NOT NULL DEFAULT '0',
-  `MinItemLevel` int NOT NULL DEFAULT '0',
-  `MaxItemLevel` int NOT NULL DEFAULT '0',
   `TransmogUseConditionID` int unsigned NOT NULL DEFAULT '0',
   `TransmogCost` int unsigned NOT NULL DEFAULT '0',
   `EffectPointsMin1` smallint NOT NULL DEFAULT '0',
@@ -8253,6 +8451,7 @@ CREATE TABLE `spell_scaling` (
   `MaxScalingLevel` int unsigned NOT NULL DEFAULT '0',
   `ScalesFromItemLevel` smallint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `Class` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -8409,6 +8608,8 @@ CREATE TABLE `spell_visual` (
   `RaidSpellVisualMissileSetID` int unsigned NOT NULL DEFAULT '0',
   `ReducedUnexpectedCameraMovementSpellVisualID` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `AreaModel` int NOT NULL DEFAULT '0',
+  `HasMissile` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -8451,8 +8652,8 @@ DROP TABLE IF EXISTS `spell_visual_kit`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `spell_visual_kit` (
   `ID` int unsigned NOT NULL DEFAULT '0',
+  `FallbackSpellVisualKitID` int NOT NULL DEFAULT '0',
   `FallbackPriority` tinyint NOT NULL DEFAULT '0',
-  `FallbackSpellVisualKitId` int NOT NULL DEFAULT '0',
   `DelayMin` smallint unsigned NOT NULL DEFAULT '0',
   `DelayMax` smallint unsigned NOT NULL DEFAULT '0',
   `Flags1` int NOT NULL DEFAULT '0',
@@ -8517,6 +8718,22 @@ CREATE TABLE `spell_x_spell_visual` (
   `CasterUnitConditionID` smallint unsigned NOT NULL DEFAULT '0',
   `CasterPlayerConditionID` int unsigned NOT NULL DEFAULT '0',
   `SpellID` int unsigned NOT NULL DEFAULT '0',
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `Flags` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `stable_slot_prices`
+--
+
+DROP TABLE IF EXISTS `stable_slot_prices`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stable_slot_prices` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `Cost` int unsigned NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -8592,6 +8809,23 @@ CREATE TABLE `talent` (
   `CategoryMask1` tinyint unsigned NOT NULL DEFAULT '0',
   `CategoryMask2` tinyint unsigned NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `TabID` int NOT NULL DEFAULT '0',
+  `RequiredSpellID` int NOT NULL DEFAULT '0',
+  `SpellRank1` int NOT NULL DEFAULT '0',
+  `SpellRank2` int NOT NULL DEFAULT '0',
+  `SpellRank3` int NOT NULL DEFAULT '0',
+  `SpellRank4` int NOT NULL DEFAULT '0',
+  `SpellRank5` int NOT NULL DEFAULT '0',
+  `SpellRank6` int NOT NULL DEFAULT '0',
+  `SpellRank7` int NOT NULL DEFAULT '0',
+  `SpellRank8` int NOT NULL DEFAULT '0',
+  `SpellRank9` int NOT NULL DEFAULT '0',
+  `PrereqTalent1` int NOT NULL DEFAULT '0',
+  `PrereqTalent2` int NOT NULL DEFAULT '0',
+  `PrereqTalent3` int NOT NULL DEFAULT '0',
+  `PrereqRank1` int NOT NULL DEFAULT '0',
+  `PrereqRank2` int NOT NULL DEFAULT '0',
+  `PrereqRank3` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -8607,6 +8841,54 @@ CREATE TABLE `talent_locale` (
   `ID` int unsigned NOT NULL DEFAULT '0',
   `locale` varchar(4) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `Description_lang` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`locale`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+/*!50500 PARTITION BY LIST  COLUMNS(locale)
+(PARTITION deDE VALUES IN ('deDE') ENGINE = InnoDB,
+ PARTITION esES VALUES IN ('esES') ENGINE = InnoDB,
+ PARTITION esMX VALUES IN ('esMX') ENGINE = InnoDB,
+ PARTITION frFR VALUES IN ('frFR') ENGINE = InnoDB,
+ PARTITION itIT VALUES IN ('itIT') ENGINE = InnoDB,
+ PARTITION koKR VALUES IN ('koKR') ENGINE = InnoDB,
+ PARTITION ptBR VALUES IN ('ptBR') ENGINE = InnoDB,
+ PARTITION ruRU VALUES IN ('ruRU') ENGINE = InnoDB,
+ PARTITION zhCN VALUES IN ('zhCN') ENGINE = InnoDB,
+ PARTITION zhTW VALUES IN ('zhTW') ENGINE = InnoDB) */;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `talent_tab`
+--
+
+DROP TABLE IF EXISTS `talent_tab`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `talent_tab` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `Name` text COLLATE utf8mb4_unicode_ci,
+  `BackgroundFile` text COLLATE utf8mb4_unicode_ci,
+  `OrderIndex` int NOT NULL DEFAULT '0',
+  `RaceMask` int NOT NULL DEFAULT '0',
+  `ClassMask` int NOT NULL DEFAULT '0',
+  `PetTalentMask` int NOT NULL DEFAULT '0',
+  `SpellIconID` int NOT NULL DEFAULT '0',
+  `VerifiedBuild` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`ID`,`VerifiedBuild`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `talent_tab_locale`
+--
+
+DROP TABLE IF EXISTS `talent_tab_locale`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `talent_tab_locale` (
+  `ID` int unsigned NOT NULL DEFAULT '0',
+  `locale` varchar(4) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `Name_lang` text COLLATE utf8mb4_unicode_ci,
   `VerifiedBuild` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`locale`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -9017,8 +9299,8 @@ CREATE TABLE `ui_map` (
   `VisibilityPlayerConditionID` int NOT NULL DEFAULT '0',
   `HelpTextPosition` tinyint NOT NULL DEFAULT '0',
   `BkgAtlasID` int NOT NULL DEFAULT '0',
-  `AlternateUiMapGroup` int NOT NULL DEFAULT '0',
-  `ContentTuningID` int NOT NULL DEFAULT '0',
+  `LevelRangeMin` int NOT NULL DEFAULT '0',
+  `LevelRangeMax` int NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -9348,7 +9630,7 @@ CREATE TABLE `vehicle` (
   `CameraYawOffset` float NOT NULL DEFAULT '0',
   `VehicleUIIndicatorID` smallint unsigned NOT NULL DEFAULT '0',
   `MissileTargetingID` int NOT NULL DEFAULT '0',
-  `VehiclePOITypeID` smallint unsigned NOT NULL DEFAULT '0',
+  `UiLocomotionType` int NOT NULL DEFAULT '0',
   `SeatID1` smallint unsigned NOT NULL DEFAULT '0',
   `SeatID2` smallint unsigned NOT NULL DEFAULT '0',
   `SeatID3` smallint unsigned NOT NULL DEFAULT '0',
@@ -9440,6 +9722,7 @@ CREATE TABLE `vehicle_seat` (
   `VehicleExitAnimKitID` smallint NOT NULL DEFAULT '0',
   `CameraModeID` smallint NOT NULL DEFAULT '0',
   `VerifiedBuild` int NOT NULL DEFAULT '0',
+  `UiSkin` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -9562,10 +9845,6 @@ CREATE TABLE `world_state_expression` (
   PRIMARY KEY (`ID`,`VerifiedBuild`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping routines for database 'hotfixes'
---
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -9576,4 +9855,4 @@ CREATE TABLE `world_state_expression` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2022-08-21  0:02:11
+-- Dump completed on 2026-06-28  1:18:56
