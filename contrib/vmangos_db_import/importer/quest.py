@@ -8,6 +8,7 @@ import database as db
 def Import():
     remove_poi()
     import_templates_vmangos()
+    import_quest_relations()
     remove_modern()
     
 def remove_poi():
@@ -386,3 +387,53 @@ def rep_value_convert(value):
         result['override'] = value * 100
 
     return result
+
+
+def import_quest_relations():
+    """
+    Import quest starter/ender relations from vmangos.
+
+    vmangos only has creature_questrelation (starters) and
+    gameobject_questrelation (starters). Quest enders are derived
+    from quest_template fields (CompleteNPC, etc.) in vmangos.
+
+    Uses INSERT IGNORE to add vmangos relations on top of TDB data.
+    """
+    print("  importing quest relations (vmangos on top of TDB)...")
+
+    # Creature quest starters (NPC gives quest)
+    count = 0
+    rows = db.vm_world.get_rows_raw(
+        "SELECT id, quest FROM creature_questrelation WHERE patch_max = 10"
+    )
+    for row in rows:
+        db.tri_world.execute_raw(
+            "INSERT IGNORE INTO creature_queststarter (id, quest) VALUES (%s, %s)",
+            (row[0], row[1])
+        )
+        count += 1
+    print("  creature_queststarter: {} vmangos rows added".format(count))
+
+    # Creature quest enders - vmangos does not have a separate involvedrelation table
+    # and quest_template has no CompleteNPC column in this vmangos version.
+    # Quest enders are preserved from the TDB restore (restore_quest_relations.sql).
+    print("  creature_questender: using TDB data (vmangos has no ender table)")
+
+    # Gameobject quest starters
+    count = 0
+    rows = db.vm_world.get_rows_raw(
+        "SELECT id, quest FROM gameobject_questrelation WHERE patch_max = 10"
+    )
+    for row in rows:
+        db.tri_world.execute_raw(
+            "INSERT IGNORE INTO gameobject_queststarter (id, quest) VALUES (%s, %s)",
+            (row[0], row[1])
+        )
+        count += 1
+    print("  gameobject_queststarter: {} vmangos rows added".format(count))
+
+    # Gameobject quest enders - vmangos has no CompleteGO column either.
+    # Quest enders are preserved from the TDB restore (restore_quest_relations.sql).
+    print("  gameobject_questender: using TDB data (vmangos has no ender table)")
+
+    print("  quest relations imported")

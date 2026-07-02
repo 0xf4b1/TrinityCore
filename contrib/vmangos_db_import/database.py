@@ -8,16 +8,29 @@ class DbInstance:
             host='localhost',
             user='root',
             password='root',
-            database=db_name
+            database=db_name,
+            autocommit=False
         )
         self._cursor = self._connection.cursor(buffered=True)
-    
+        self._op_count = 0
+        self._batch_size = 200
+
     def close(self):
+        self._connection.commit()
         self._cursor.close()
+
+    def _maybe_commit(self):
+        self._op_count += 1
+        if self._op_count >= self._batch_size:
+            self._connection.commit()
+            self._op_count = 0
     
     # query builder methods.
     
     def select_all(self, builder):
+        if self._op_count > 0:
+            self._connection.commit()
+            self._op_count = 0
         built = builder.build_sql()
         self._cursor.execute(built['sql'], built['args'])
         columns = self._cursor.description
@@ -25,14 +38,20 @@ class DbInstance:
         return result
     
     def select_one(self, builder):
+        if self._op_count > 0:
+            self._connection.commit()
+            self._op_count = 0
         built = builder.build_sql()
-        self._cursor.execute(built['sql'], built['args'])
+        try:
+            self._cursor.execute(built['sql'], built['args'])
+        except Exception as e:
+            print("  SQL ERROR: {} | SQL: {} | ARGS: {}".format(e, built['sql'], built['args']))
+            raise
         columns = self._cursor.description
         row = self._cursor.fetchone()
         if row != None:
             result = [{columns[index][0]: column for index, column in enumerate(row)}]
             return result[0]
-
         return None
     
     def select_chunked(self, builder, size):
@@ -52,36 +71,62 @@ class DbInstance:
     
     def upsert(self, builder):
         built = builder.build_sql()
-        self._cursor.execute(built['sql'], built['args'])
-        self._connection.commit()
+        try:
+            self._cursor.execute(built['sql'], built['args'])
+            self._maybe_commit()
+        except Exception:
+            self._connection.rollback()
+            self._op_count = 0
+            raise
         return self._cursor.lastrowid
     
     def delete(self, builder):
         built = builder.build_sql()
-        self._cursor.execute(built['sql'], built['args'])
-        self._connection.commit()
+        try:
+            self._cursor.execute(built['sql'], built['args'])
+            self._maybe_commit()
+        except Exception:
+            self._connection.rollback()
+            self._op_count = 0
+            raise
     
     # old style methods
         
     def get_rows_raw(self, query, args = None):
+        if self._op_count > 0:
+            self._connection.commit()
+            self._op_count = 0
         self._cursor.execute(query, args)
         return self._cursor.fetchall()
     
     def get_row_raw(self, query, args = None):
+        if self._op_count > 0:
+            self._connection.commit()
+            self._op_count = 0
         self._cursor.execute(query, args)
         return self._cursor.fetchone()
     
     def execute_raw(self, query, args = None):
-        self._cursor.execute(query, args)
-        self._connection.commit()
+        try:
+            self._cursor.execute(query, args)
+            self._maybe_commit()
+        except Exception:
+            self._connection.rollback()
+            self._op_count = 0
+            raise
         
     def execute_many_raw(self, queries, args = None):
         for query in queries:
             self.execute_raw(query, args)
         
     def insert_raw(self, query, args = None):
-        self._cursor.execute(query, args)
-        self._connection.commit()
+        try:
+            self._cursor.execute(query, args)
+            self._maybe_commit()
+        except Exception:
+            self._connection.rollback()
+            self._op_count = 0
+            raise
         return self._cursor.lastrowid
     
     def chunk_raw(self, query, size, callback):
@@ -105,8 +150,8 @@ tri_hotfix = DbInstance()
 vm_world = DbInstance()
 
 def OpenAll():
-    tri_world.open('trinity_world')
-    tri_hotfix.open('trinity_hotfixes')
+    tri_world.open('world')
+    tri_hotfix.open('hotfixes')
     vm_world.open('vmangos_mangos')
 
     
@@ -230,7 +275,7 @@ class UpsertQuery:
         if self._condition != None:
             sql = "UPDATE " + self._table + " SET "            
             sql += ', '.join(
-                map(lambda key: key + " = %s", self._values.keys())
+                map(lambda key: '`' + key.strip('`') + '`' + " = %s", self._values.keys())
             )
             
             args += self._values.values()
@@ -239,7 +284,7 @@ class UpsertQuery:
             args += inner['args']
         else:
             sql = "INSERT INTO " + self._table + " ("
-            sql += ', '.join(self._values.keys())
+            sql += ', '.join('`' + k.strip('`') + '`' for k in self._values.keys())
             sql += ") VALUES ("
             sql += ', '.join(['%s'] * len(self._values))
             sql += ")"
@@ -300,22 +345,26 @@ class Condition:
         self._value = value
         
     def build_sql(self):
-        
+        # backtick the field name unless it already contains a dot (table.column) or backtick
+        field = self._field
+        if '.' not in field and '`' not in field:
+            field = '`' + field + '`'
+
         if isinstance(self._value, list):
             if (self._op == "IN" or self._op == "NOT IN") :
                 placeholder = ', '.join(['%s'] * len(self._value))
                 return {
-                    'sql': "(" + self._field + " " + self._op + " (" + placeholder +"))",
+                    'sql': "(" + field + " " + self._op + " (" + placeholder +"))",
                     'args': self._value
                 } 
             elif self._op == 'BETWEEN':
                 return {
-                    'sql': "(" + self._field + " BETWEEN %s AND %s)",
+                    'sql': "(" + field + " BETWEEN %s AND %s)",
                     'args': self._value
                 }
         
         return {
-            'sql': "(" + self._field + " " + self._op + " %s)",
+            'sql': "(" + field + " " + self._op + " %s)",
             'args': [self._value]
         }
         

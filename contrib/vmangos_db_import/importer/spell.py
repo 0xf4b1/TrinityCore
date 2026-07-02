@@ -124,7 +124,6 @@ def handle_spell_threat():
         
         
 def handle_spell_ranks():
-    
     vm_first_spells = db.vm_world.select_chunked(
         db.SelectQuery("spell_chain").select("first_spell").where("build_max", "=", 5875).group_by("first_spell").order_by("first_spell ASC"),
         500
@@ -163,10 +162,3 @@ def handle_spell_ranks():
                         'spell_id': vm_spell['spell_id']
                     })
                 )
-                
-    
-        
-    
-        
-        
-        

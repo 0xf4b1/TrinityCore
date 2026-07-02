@@ -39,6 +39,7 @@ def import_gossip_menu_options():
             'OptionNpc': row['option_icon'],
             'OptionText': row['option_text'],
             'OptionBroadcastTextID': row['option_broadcast_text'],
+            'OptionType': 0,
             'OptionNpcFlag': constants.ConvertNPCFlags(row['npc_option_npcflag']),
             'Language': 0,
             'ActionMenuID': max(0, row['action_menu_id']),

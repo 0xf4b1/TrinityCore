@@ -12,7 +12,13 @@ def Import():
     )
     
     guid = 1
+    seen_entries = set()
     for row in vm_transports:
+        # skip duplicate entries (vmangos has multiple patch versions per transport)
+        if row['entry'] in seen_entries:
+            continue
+        seen_entries.add(row['entry'])
+
         upsert = db.UpsertQuery("transports").values({
             'guid': guid,
             'entry': row['entry'],

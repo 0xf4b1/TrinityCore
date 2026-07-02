@@ -15,14 +15,20 @@ def uint32_to_int32(uint32_value):
 def Import():
     global next_entry_guid
     next_go_row = db.tri_world.get_row_raw("SELECT MAX(guid) FROM gameobject")
-    next_entry_guid = next_go_row[0] + 1
+    next_entry_guid = (next_go_row[0] or 0) + 1
     
+    print("  cleaning gameobject templates...")
     clean_templates_check_vmangos()
+    print("  gameobject templates cleaned")
+    print("  cleaning gameobject entries...")
     clean_entries_check_vmangos()
+    print("  gameobject entries cleaned")
+    print("  importing gameobject templates...")
     import_templates_vmangos()
+    print("  importing gameobject entries...")
     import_entries_vmangos()
-    #remove_duplicate_entries()
     update_instance_info()
+    print("  gameobjects done")
 
     
 def clean_templates_check_vmangos():
@@ -45,9 +51,10 @@ def _handle_clean_template_row(row):
     ]
     
     delete_src_queries = [
-        ("DELETE FROM gameobject_questender WHERE id = %s"),
+        # Quest relations handled by quest.py import_quest_relations()
+        # ("DELETE FROM gameobject_questender WHERE id = %s"),
+        # ("DELETE FROM gameobject_queststarter WHERE id = %s"),
         ("DELETE FROM gameobject_questitem WHERE GameObjectEntry = %s"),
-        ("DELETE FROM gameobject_queststarter WHERE id = %s"),
         ("DELETE FROM gameobject_loot_template WHERE entry = %s"),
         ("DELETE FROM gameobject_template_locale WHERE entry = %s"),
         ("DELETE FROM gameobject_template_addon WHERE entry = %s"),
@@ -129,11 +136,22 @@ def import_entries_vmangos():
     
     #TODO delete gameobject addon too?
     
+    count = 0
     db.vm_world.chunk_raw(
         "SELECT guid, id, map, position_x, position_y, position_z FROM gameobject WHERE patch_max = 10 LIMIT %s OFFSET %s",
         500,
-        _handle_import_entry_row
+        lambda row: _handle_import_entry_row_counted(row)
     )
+
+_go_import_count = 0
+
+def _handle_import_entry_row_counted(row):
+    global _go_import_count
+    result = _handle_import_entry_row(row)
+    _go_import_count += 1
+    if _go_import_count % 2000 == 0:
+        print("  gameobjects: {}/56000".format(_go_import_count))
+    return result
 
 def _handle_import_entry_row(row):
     global imported_entry_guids
@@ -275,10 +293,10 @@ def _upsert_gameobject_entry(vm_go_guid, tri_go_guid = None):
     if tri_go_guid == None:
         tri_go_guid = next_entry_guid
         next_entry_guid += 1
-        db.tri_world.execute_raw("INSERT INTO gameobject (guid, id) VALUES (%s, %s)", (tri_go_guid, vm_row['id'],))
+        db.tri_world.execute_raw("INSERT IGNORE INTO gameobject (guid, id) VALUES (%s, %s)", (tri_go_guid, vm_row['id'],))
     elif tri_go_guid < 0:
         tri_go_guid = abs(tri_go_guid)
-        db.tri_world.execute_raw("INSERT INTO creature (guid, id) VALUES (%s, %s)", (tri_go_guid, vm_row['id'],))
+        db.tri_world.execute_raw("INSERT IGNORE INTO creature (guid, id) VALUES (%s, %s)", (tri_go_guid, vm_row['id'],))
     
     #TODO check all fields used
     
@@ -323,10 +341,12 @@ def _upsert_gameobject_entry(vm_go_guid, tri_go_guid = None):
             db.SelectQuery("game_event_gameobject").where('guid', "=", tri_go_guid)
         )
         
-        if existing_event_row == None:
+        event_entry = vm_event_row['event']
+        # TC eventEntry is smallint (-32768 to 32767), skip if out of range
+        if existing_event_row == None and -32768 <= event_entry <= 32767:
             db.tri_world.upsert(
                 db.UpsertQuery("game_event_gameobject").values({
-                    'eventEntry': vm_event_row['event'],
+                    'eventEntry': event_entry,
                     'guid': tri_go_guid
                 })
             )
@@ -335,7 +355,7 @@ def _upsert_gameobject_entry(vm_go_guid, tri_go_guid = None):
 def remove_duplicate_entries():    
     # duplicates got in at some point :(
     db.tri_world.chunk_raw(
-        "SELECT guid, id, map, position_x, position_y, position_z, phaseId FROM gameobject WHERE id IN (174626) LIMIT %s OFFSET %s",
+        "SELECT guid, id, map, position_x, position_y, position_z, PhaseId FROM gameobject WHERE id IN (174626) LIMIT %s OFFSET %s",
         500,
         _handle_clean_duplicate_entry_row
     )

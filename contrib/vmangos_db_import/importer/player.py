@@ -54,10 +54,21 @@ def update_player_create_info():
     vm_rows = db.vm_world.get_rows_raw("SELECT map, position_x, position_y, position_z, orientation, race, class FROM playercreateinfo")
     
     for vm_row in vm_rows:
-        update_query = ("UPDATE playercreateinfo SET "
-                        "map = %s, position_x = %s, position_y = %s, position_z = %s, orientation = %s "
-                        "WHERE race = %s AND class = %s")
-        db.tri_world.execute_raw(update_query, vm_row)
+        existing = db.tri_world.get_row_raw(
+            "SELECT race FROM playercreateinfo WHERE race = %s AND class = %s",
+            (vm_row[5], vm_row[6])
+        )
+        if existing:
+            update_query = ("UPDATE playercreateinfo SET "
+                            "map = %s, position_x = %s, position_y = %s, position_z = %s, orientation = %s "
+                            "WHERE race = %s AND class = %s")
+            db.tri_world.execute_raw(update_query, vm_row)
+        else:
+            db.tri_world.execute_raw(
+                "INSERT INTO playercreateinfo (map, position_x, position_y, position_z, orientation, race, class) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                vm_row
+            )
     
     race_class_combos =  db.vm_world.select_all(
         db.SelectQuery("playercreateinfo_action").select('race, class').group_by(['race', 'class'])
@@ -89,45 +100,31 @@ def update_player_create_info():
 
         
 def update_class_level_stats():
-    
-    vm_rows = db.vm_world.select_all(db.SelectQuery("player_levelstats"))
-    
-    for row in vm_rows:
-        cond = db.GroupCondition("AND").condition("race", "=", row['race']).condition("class", "=", row['class']).condition("level", "=", row['level'])
-        
-        existing = db.tri_world.select_one(
-            db.SelectQuery('player_classlevelstats')
-                .where(cond)
+    # Build player_classlevelstats from vmangos player_levelstats (str/agi/sta/int/spi by race/class/level)
+    # combined with vmangos player_classlevelstats (basehp/basemana by class/level)
+    try:
+        # first load basehp/basemana keyed by class+level
+        basestats = {}
+        vm_base = db.vm_world.get_rows_raw(
+            "SELECT class, level, basehp, basemana FROM player_classlevelstats"
         )
-        
-        upsert = db.UpsertQuery("player_classlevelstats").values({
-            'str': row['str'],
-            'agi': row['agi'],
-            'sta': row['sta'],
-            'inte': row['inte'],
-            'spi': row['spi'],
-            'VerifiedBuild': constants.TargetBuild
-        })
-        
-        if existing:
-            upsert.where(cond)
-        else:
-            upsert.values({
-                'race': row['race'],
-                'class': row['class'],
-                'level': row['level'],
-                'basehp': 0,
-                'basemana': 0
-            })
+        for row in vm_base:
+            basestats[(row[0], row[1])] = (row[2], row[3])
 
-        db.tri_world.upsert(upsert)
-    
-    vm_rows = db.vm_world.get_rows_raw("SELECT basehp, basemana, class, level FROM player_classlevelstats")
-    
-    for vm_row in vm_rows:
-        update_query = ("UPDATE player_classlevelstats SET "
-                        "basehp = %s, basemana = %s "
-                        "WHERE class = %s AND level = %s")
-        
-        db.tri_world.execute_raw(update_query, vm_row)
-        
+        db.tri_world.execute_raw("DELETE FROM player_classlevelstats")
+
+        vm_rows = db.vm_world.get_rows_raw(
+            "SELECT race, class, level, str, agi, sta, inte, spi FROM player_levelstats"
+        )
+        for row in vm_rows:
+            race, cls, level = row[0], row[1], row[2]
+            base = basestats.get((cls, level), (0, 0))
+            db.tri_world.execute_raw(
+                "INSERT INTO player_classlevelstats "
+                "(race, class, level, str, agi, sta, inte, spi, basehp, basemana, VerifiedBuild) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0)",
+                (race, cls, level, row[3], row[4], row[5], row[6], row[7], base[0], base[1])
+            )
+        print("  Loaded player class level stats")
+    except Exception as e:
+        print("  WARNING: could not populate player_classlevelstats: {}".format(e))

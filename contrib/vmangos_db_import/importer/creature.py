@@ -8,11 +8,14 @@ pool_entry_offset = 1000000
 
 imported_entry_guids = {}
 cleaned_entry_guids = []
+# reverse lookup: (vm_guid, vm_id) -> tri_guid for O(1) search
+imported_entry_guids_reverse = {}
 
 def Import():
     global next_entry_guid
+    global imported_entry_guids_reverse
     next_creature_row = db.tri_world.get_row_raw("SELECT MAX(guid) FROM creature")
-    next_entry_guid = next_creature_row[0] + 1
+    next_entry_guid = (next_creature_row[0] or 0) + 1
     
     clean_templates_check_vmangos()
     clean_entries_check_vmangos()
@@ -22,12 +25,14 @@ def Import():
 
 
 
-def clean_templates_check_vmangos():    
+def clean_templates_check_vmangos():
+    print("  cleaning creature templates...")
     db.tri_world.chunk_raw(
         "SELECT entry, name FROM creature_template LIMIT %s OFFSET %s",
         500,
         _handle_clean_template_row
     )
+    print("  creature templates cleaned")
 
 def _handle_clean_template_row(row):
     
@@ -46,9 +51,12 @@ def _handle_clean_template_row(row):
         ("DELETE FROM creature_equip_template WHERE CreatureID = %s"),
         ("DELETE FROM creature_loot_template WHERE Entry = %s"),
         ("DELETE FROM creature_onkill_reputation WHERE creature_id = %s"),
-        ("DELETE FROM creature_questender WHERE id = %s"),
+        # Quest relations are handled by quest.py import_quest_relations()
+        # which uses vmangos data. Don't delete here to preserve TDB data
+        # for creatures not covered by vmangos.
+        # ("DELETE FROM creature_questender WHERE id = %s"),
+        # ("DELETE FROM creature_queststarter WHERE id = %s"),
         ("DELETE FROM creature_questitem WHERE CreatureEntry = %s"),
-        ("DELETE FROM creature_queststarter WHERE id = %s"),
         ("DELETE FROM creature_template_addon WHERE entry = %s"),
         ("DELETE FROM creature_template_locale WHERE entry = %s"),
         ("DELETE FROM creature_template_model WHERE CreatureID = %s"),
@@ -76,11 +84,13 @@ def _handle_clean_template_row(row):
     return 0
 
 def clean_entries_check_vmangos(): 
+    print("  cleaning creature entries...")
     db.tri_world.chunk_raw(
         "SELECT guid, id, map, position_x, position_y, position_z FROM creature ORDER BY guid ASC LIMIT %s OFFSET %s",
         500,
         _handle_clean_entry_row
-    )    
+    )
+    print("  creature entries cleaned")    
    
 def _handle_clean_entry_row(row):
     
@@ -136,21 +146,27 @@ def import_templates_vmangos():
         db.SelectQuery("creature_template").order_by("patch ASC"),
         500
     )
-    
+
+    count = 0
     for vm_row in vm_rows:
         existing_row = db.tri_world.select_one(
             db.SelectQuery("creature_template").select("entry, name").where("entry", "=", vm_row['entry'])
         )
         _upsert_creature_template(vm_row, existing_row)
+        count += 1
+        if count % 500 == 0:
+            print("  creature templates: {}".format(count))
                     
 
 def import_entries_vmangos():
     global pool_entry_offset
     global imported_entry_guids
-    
+
     db.tri_world.execute_raw("DELETE FROM game_event_creature")
-    db.tri_world.execute_raw("DELETE FROM creature_equip_template") # TODO more intelligent method of loading/resetting equipment.
-    
+    db.tri_world.execute_raw("DELETE FROM creature_equip_template")
+
+    print("  creature entries pass 1 (strict)...")
+    strict_count = 0
     # strict (attempt exact matches first time.)
     vm_entries = db.vm_world.select_chunked(
         db.SelectQuery("creature").select(
@@ -160,17 +176,25 @@ def import_entries_vmangos():
             ),
         250
     )
-        
+
     for vm_entry in vm_entries:
         inline_pooled_ids = [vm_entry['id']]
         for num in range(2, 5 + 1):
             key = 'id{}'.format(num)
             if vm_entry[key] > 0:
                 inline_pooled_ids.append(vm_entry[key])
-        
+
         for pooled_id in inline_pooled_ids:
             _handle_import_entry_row(vm_entry, pooled_id, -1)
-    
+
+        strict_count += 1
+        if strict_count % 2000 == 0:
+            print("  pass 1: {}/66000 creatures".format(strict_count))
+
+    print("  pass 1 done ({} processed)".format(strict_count))
+    print("  creature entries pass 2 (fuzzy)...")
+    fuzzy_count = 0
+
     # complete
     vm_entries = db.vm_world.select_chunked(
         db.SelectQuery("creature").select(
@@ -192,11 +216,7 @@ def import_entries_vmangos():
         tc_pooled_guids = []
         pooled_index = 0
         for pooled_id in inline_pooled_ids:
-            existing = None
-            for imported in imported_entry_guids:
-                if imported_entry_guids[imported][0] == vm_entry['guid'] and imported_entry_guids[imported][1] == pooled_id:
-                    existing = imported
-                    break
+            existing = imported_entry_guids_reverse.get((vm_entry['guid'], pooled_id))
             
             if existing:
                 tc_pooled_guids.append(existing)
@@ -242,8 +262,12 @@ def import_entries_vmangos():
                             'description': 'Vmangos Inline'
                         })
                     )
-                
-    
+
+        fuzzy_count += 1
+        if fuzzy_count % 2000 == 0:
+            print("  pass 2: {}/66000 creatures".format(fuzzy_count))
+
+    print("  pass 2 done ({} processed)".format(fuzzy_count))
     import_creature_models()
 
 def _handle_import_entry_row(row, id, diff):
@@ -407,8 +431,7 @@ def _upsert_creature_template(vm_row, tri_row = None) :
         'RacialLeader': vm_row['racial_leader'],
         #'movementId'
         #'CreatureDifficultyID'
-        'RegenHealth': (vm_row['static_flags1'] & 0x00000400) != 1, #CREATURE_STATIC_FLAG_NO_AUTOMATIC_REGEN
-        'Civilian': vm_row['civilian'],
+        'RegenHealth': (vm_row['static_flags1'] & 0x00000400) == 0, #CREATURE_STATIC_FLAG_NO_AUTOMATIC_REGEN
         #'PetSpellDataId'
         #'mechanic_immune_mask': vm_row['mechanic_immune_mask'],
         #'spell_school_immune_mask': vm_row['spell_school_immune_mask'],
@@ -430,16 +453,15 @@ def _upsert_creature_template(vm_row, tri_row = None) :
     
     
     existing_tc_addon = db.tri_world.select_one(
-        db.SelectQuery("creature_template_addon").where('entry', "=", tri_row['entry'])
+        db.SelectQuery("creature_template_addon").where('entry', "=", vm_row['entry'])
     )
     
     if existing_tc_addon != None:
-        #vmangos seems to assume these always set for creatures (SHEATH_STATE_MELEE, UNIT_BYTE2_FLAG_AURAS), see Creature::UpdateEntry
         addon_bytes_2 = (0x1 << 0) + (0x10 << 8) 
         addon_bytes_2 = addon_bytes_2 | existing_tc_addon['bytes2']
         creature_template_addon_upsert = db.UpsertQuery("creature_template_addon").values({
             'bytes2': addon_bytes_2
-        }).where('entry', "=", tri_row['entry'])
+        }).where('entry', "=", vm_row['entry'])
 
         db.tri_world.upsert(creature_template_addon_upsert)
     
@@ -492,7 +514,7 @@ def _upsert_creature_template(vm_row, tri_row = None) :
             db.tri_world.upsert(
                 db.UpsertQuery("creature_template_spell").values({
                     'CreatureID': vm_row['entry'],
-                    '`Index`': spell_index,
+                    'Index': spell_index,
                     'Spell': vm_row[field_name],
                     'VerifiedBuild': constants.TargetBuild
                 })
@@ -516,10 +538,10 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
     if tri_ce_guid == None:
         tri_ce_guid = next_entry_guid
         next_entry_guid += 1
-        db.tri_world.execute_raw("INSERT INTO creature (guid, id) VALUES (%s, %s)", (tri_ce_guid, vm_ce_id,))
+        db.tri_world.execute_raw("INSERT IGNORE INTO creature (guid, id) VALUES (%s, %s)", (tri_ce_guid, vm_ce_id,))
     elif tri_ce_guid < 0:
         tri_ce_guid = abs(tri_ce_guid)
-        db.tri_world.execute_raw("INSERT INTO creature (guid, id) VALUES (%s, %s)", (tri_ce_guid, vm_ce_id,))
+        db.tri_world.execute_raw("INSERT IGNORE INTO creature (guid, id) VALUES (%s, %s)", (tri_ce_guid, vm_ce_id,))
 
     # handle equipment
     tri_equip_id = 0
@@ -580,9 +602,9 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
         'id': vm_ce_id,
         'map': vm_row['map'],
         #...
-        'phaseId': 0, #TODO check
+        'PhaseId': 0, #TODO check
         'modelid': vm_addon_row['display_id'] if vm_addon_row != None else 0,
-        'equipment_id': tri_equip_id,
+        'equipment_id': min(tri_equip_id, 127),  # tinyint max 127
         'position_x': vm_row['position_x'],
         'position_y': vm_row['position_y'],
         'position_z': vm_row['position_z'],
@@ -598,10 +620,16 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
 
 
     global imported_entry_guids
+    global imported_entry_guids_reverse
     imported_entry_guids[tri_ce_guid] = [vm_ce_guid, vm_ce_id]
+    imported_entry_guids_reverse[(vm_ce_guid, vm_ce_id)] = tri_ce_guid
     
-    creature_upsert.where("guid", "=", tri_ce_guid)  
-    db.tri_world.upsert(creature_upsert)
+    creature_upsert.where("guid", "=", tri_ce_guid)
+    try:
+        db.tri_world.upsert(creature_upsert)
+    except Exception as e:
+        print("  WARNING: skipped creature guid={} id={}: {}".format(tri_ce_guid, vm_ce_id, e))
+        return tri_ce_guid
 
     # check if is an event creature.
     vm_event_row = db.vm_world.select_one(
@@ -613,13 +641,18 @@ def _upsert_creature_entry(vm_ce_guid, vm_ce_id, tri_ce_guid = None):
             db.SelectQuery("game_event_creature").where('guid', "=", tri_ce_guid)
         )
         
-        if existing_event_row == None:
-            db.tri_world.upsert(
-                db.UpsertQuery("game_event_creature").values({
-                    'eventEntry': vm_event_row['event'],
-                    'guid': tri_ce_guid
-                })
-            )
+        event_entry = vm_event_row['event']
+        # TC eventEntry is smallint (-32768 to 32767), skip if out of range
+        if existing_event_row == None and -32768 <= event_entry <= 32767:
+            try:
+                db.tri_world.upsert(
+                    db.UpsertQuery("game_event_creature").values({
+                        'eventEntry': event_entry,
+                        'guid': tri_ce_guid
+                    })
+                )
+            except Exception as e:
+                print("  WARNING: skipped game_event_creature guid={}: {}".format(tri_ce_guid, e))
             
     return tri_ce_guid
     
