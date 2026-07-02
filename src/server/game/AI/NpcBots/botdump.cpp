@@ -87,8 +87,8 @@ static constexpr const TableImportData TableImportDatas[IMPORT_TABLES_COUNT] =
       "("
       //0             1                 2       3          4         5       6
       "`creatorGuid`,`giftCreatorGuid`,`count`,`duration`,`charges`,`flags`,`enchantments`,"
-      //7                  8            9            10     11     12          13
-      "`randomPropertyId`,`durability`,`playedTime`,`text`,`guid`,`itemEntry`,`owner_guid`"
+      //7            8            9          10    11         12
+      "`durability`,`playedTime`,`text`,`guid`,`itemEntry`,`owner_guid`"
       ") VALUES ", 14, 11, 11 },
 
     { "`creature` ",
@@ -937,10 +937,7 @@ void NPCBotsDump::AppendBotEquipsData(BotStringTransaction* trans, uint32 entry)
                         AppendEscapedValue(ss, EscapedString(cstr), end);
                     break;
                 }
-                case 7:  //randomPropertyId
-                    AppendEscapedValue(ss,      int32(fields[i].GetInt16()),   end);
-                    break;
-                case 8:  //durability
+                case 7:  //durability
                     AppendEscapedValue(ss,     uint32(fields[i].GetUInt16()),  end);
                     break;
                 default:

@@ -3116,7 +3116,6 @@ void BotDataMgr::UpdateNpcBotData(uint32 entry, NpcBotDataUpdateType updateType,
                     }
                     stmt->setString(++index, ssEnchants.str());
 
-                    stmt->setInt16 (++index, botitem->m_itemData->RandomPropertiesID);
                     stmt->setUInt16(++index, *botitem->m_itemData->Durability);
                     stmt->setUInt32(++index, *botitem->m_itemData->CreatePlayedTime);
                     stmt->setString(++index, botitem->GetText());

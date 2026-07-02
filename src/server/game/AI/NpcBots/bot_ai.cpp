@@ -381,8 +381,8 @@ void bot_ai::CheckOwnerExpiry()
             do
             {
                 Field* fields2 = iiresult->Fetch();
-                uint32 itemGuidLow = fields2[11].GetUInt32();
-                uint32 itemId = fields2[12].GetUInt32();
+                uint32 itemGuidLow = fields2[10].GetUInt32();
+                uint32 itemId = fields2[11].GetUInt32();
                 uint8 item_idx = std::numeric_limits<uint8>::max();
 
                 for (auto i : NPCBots::index_array<uint8, BOT_INVENTORY_SIZE>)
@@ -15037,9 +15037,9 @@ void bot_ai::InitEquips()
     else
     {
         CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_NPCBOT_EQUIP_BY_ITEM_INSTANCE);
-        //        0            1                2      3         4        5      6             7                 8           9           10    11    12         13
-        //"SELECT creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, playedTime, text, guid, itemEntry, owner_guid "
-        //  "FROM item_instance WHERE guid IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_SYNCH
+        //        0            1                2      3         4        5      6             7           8           9    10   11         12
+        //"SELECT creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, durability, playedTime, text, guid, itemEntry, owner_guid "
+        //  "FROM item_instance WHERE guid IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_SYNCH
 
         std::array<uint32, BOT_INVENTORY_SIZE> assigned_item_guids{};
         for (auto i : NPCBots::index_array<uint8, BOT_INVENTORY_SIZE>)
@@ -15069,8 +15069,8 @@ void bot_ai::InitEquips()
             do
             {
                 fields2 = iiresult->Fetch();
-                uint32 itemGuidLow = fields2[11].GetUInt32();
-                uint32 itemId = fields2[12].GetUInt32();
+                uint32 itemGuidLow = fields2[10].GetUInt32();
+                uint32 itemId = fields2[11].GetUInt32();
                 Item* item = new Item;
                 ASSERT(item->LoadFromDB(itemGuidLow, ObjectGuid::Empty, fields2, itemId));
                 //gonna find where to store our new item
